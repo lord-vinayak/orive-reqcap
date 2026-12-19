@@ -1,3 +1,4 @@
+import TopScrollTable from '@/components/TopScrollTable'
 import React, { useEffect, useRef, useState, useId } from 'react'
 import { Link } from 'react-router-dom'
 import Layout from '@/components/Layout'
@@ -426,7 +427,7 @@ function ManufacturerTab({ isAdmin }: { isAdmin: boolean }) {
       {filteredItems.length === 0 ? (
         <EmptyState label="manufacturers" />
       ) : (
-        <div className="overflow-x-auto rounded border border-black/10 dark:border-white/10">
+        <TopScrollTable>
           <table className="w-full text-sm" aria-label="Manufacturers list">
             <thead>
               <tr className="bg-black/5 dark:bg-white/5 text-left">
@@ -490,7 +491,7 @@ function ManufacturerTab({ isAdmin }: { isAdmin: boolean }) {
             </tbody>
           </table>
           <p className="px-4 py-2 text-xs text-black/70 dark:text-slate-300">Click any row to view transaction history</p>
-        </div>
+        </TopScrollTable>
       )}
     </div>
   )
@@ -733,7 +734,7 @@ function VendorTab({ vendorType, isAdmin }: { vendorType: VendorType; isAdmin: b
       {filteredItems.length === 0 ? (
         <EmptyState label={`${vendorType} vendors`} />
       ) : (
-        <div className="overflow-x-auto rounded border border-black/10 dark:border-white/10">
+        <TopScrollTable>
           <table className="w-full text-sm" aria-label={`${vendorType} vendors list`}>
             <thead>
               <tr className="bg-black/5 dark:bg-white/5 text-left">
@@ -787,7 +788,7 @@ function VendorTab({ vendorType, isAdmin }: { vendorType: VendorType; isAdmin: b
             </tbody>
           </table>
           <p className="px-4 py-2 text-xs text-black/70 dark:text-slate-300">Click any row to view transaction history</p>
-        </div>
+        </TopScrollTable>
       )}
     </div>
   )
@@ -946,7 +947,7 @@ function InternalTeamTab({ team, isAdmin }: { team: 'formulation' | 'sales' | 'o
       {filteredMembers.length === 0 ? (
         <EmptyState label={`${team} team members`} />
       ) : (
-        <div className="overflow-x-auto rounded border border-black/10 dark:border-white/10">
+        <TopScrollTable>
           <table className="w-full text-sm" aria-label={`${team} team members`}>
             <thead>
               <tr className="bg-black/5 dark:bg-white/5 text-left">
@@ -977,7 +978,7 @@ function InternalTeamTab({ team, isAdmin }: { team: 'formulation' | 'sales' | 'o
               ))}
             </tbody>
           </table>
-        </div>
+        </TopScrollTable>
       )}
     </div>
   )
@@ -1074,6 +1075,29 @@ function TxnForm({
   const [clientDropdownOpen, setClientDropdownOpen] = useState(false)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
+  // Project this payment belongs to; the choices are the selected clients' projects.
+  const [projectId, setProjectId] = useState(initial?.project ?? '')
+  const [projectOptions, setProjectOptions] = useState<{ id: string; project_no: string; client_name: string }[]>([])
+  const clientKey = selectedClients.map((c) => c.phone_no).join(',')
+
+  useEffect(() => {
+    let cancelled = false
+    const phones = clientKey ? clientKey.split(',') : []
+    Promise.all(phones.map((phone) => crmApi.listProjects({ client: phone })))
+      .then((responses) => {
+        if (cancelled) return
+        const options = responses.flatMap((r) => r.data.results).map((pr) => ({ id: pr.id, project_no: pr.project_no, client_name: pr.client_name }))
+        // Keep the project this entry already has, even if its client is not selected.
+        if (initial?.project && !options.some((o) => o.id === initial.project)) {
+          options.push({ id: initial.project, project_no: initial.project_no ?? '', client_name: initial.project_client_name ?? '' })
+        }
+        setProjectOptions(options)
+        setProjectId((current) => (options.some((o) => o.id === current) ? current : ''))
+      })
+      .catch(() => { if (!cancelled) setProjectOptions([]) })
+    return () => { cancelled = true }
+  }, [clientKey])
+
   const handleDirectionChange = (dir: PaymentDirection) => {
     setDirection(dir)
     setSubType(DEFAULT_SUB_TYPE[dir])
@@ -1112,6 +1136,7 @@ function TxnForm({
     fd.append('amount', amount || '0')
     fd.append('comments', comments)
     selectedClients.forEach((c) => fd.append('clients', c.phone_no))
+    fd.append('project', projectId)
     if (entity.kind === 'manufacturer') fd.append('manufacturer', entity.id)
     else fd.append('vendor', entity.id)
     if (invoiceFile) fd.append('invoice', invoiceFile)
@@ -1218,6 +1243,20 @@ function TxnForm({
             )}
           </div>
         )}
+      </div>
+
+      <div>
+        <label className="block text-xs text-black/60 dark:text-slate-400 mb-1">
+          Project <span className="text-black/30 dark:text-slate-500">(optional, counts this in the project's P&amp;L)</span>
+        </label>
+        <select value={projectId} onChange={(e) => setProjectId(e.target.value)}
+          className="w-full border border-black/20 dark:border-white/20 rounded px-2 py-1.5 text-sm bg-white dark:bg-slate-700 text-black dark:text-white focus:outline-none focus:ring-2 focus:ring-mustard"
+          disabled={saving || (selectedClients.length === 0 && projectOptions.length === 0)}>
+          <option value="">{selectedClients.length === 0 && projectOptions.length === 0 ? 'Add a client first' : 'No project'}</option>
+          {projectOptions.map((o) => (
+            <option key={o.id} value={o.id}>{o.project_no} — {o.client_name}</option>
+          ))}
+        </select>
       </div>
 
       <div>
@@ -1415,7 +1454,7 @@ function VendorTransactionModal({ entity, onClose, isAdmin }: VendorTransactionM
             )}
           </div>
 
-          <div className="overflow-x-auto rounded border border-black/10 dark:border-white/10">
+          <TopScrollTable>
             <table className="w-full text-sm">
               <thead>
                 <tr className="bg-black/5 dark:bg-white/5 text-left">
@@ -1518,7 +1557,7 @@ function VendorTransactionModal({ entity, onClose, isAdmin }: VendorTransactionM
                 ))}
               </tbody>
             </table>
-          </div>
+          </TopScrollTable>
         </div>
       )}
     </Modal>
@@ -1627,7 +1666,7 @@ function BulkImportModal({ entityLabel, onDownloadTemplate, onUpload, onClose, o
             </div>
 
             {result.created.length > 0 && (
-              <div className="overflow-x-auto rounded border border-black/10 dark:border-white/10 max-h-48">
+              <TopScrollTable bodyClassName="max-h-48">
                 <table className="w-full text-xs" aria-label="Created entries">
                   <thead className="bg-black/5 dark:bg-white/5 sticky top-0">
                     <tr>
@@ -1646,11 +1685,11 @@ function BulkImportModal({ entityLabel, onDownloadTemplate, onUpload, onClose, o
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </TopScrollTable>
             )}
 
             {result.skipped.length > 0 && (
-              <div className="overflow-x-auto rounded border border-black/10 dark:border-white/10 max-h-48">
+              <TopScrollTable bodyClassName="max-h-48">
                 <table className="w-full text-xs" aria-label="Skipped entries">
                   <thead className="bg-black/5 dark:bg-white/5 sticky top-0">
                     <tr>
@@ -1669,7 +1708,7 @@ function BulkImportModal({ entityLabel, onDownloadTemplate, onUpload, onClose, o
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </TopScrollTable>
             )}
           </div>
         )}

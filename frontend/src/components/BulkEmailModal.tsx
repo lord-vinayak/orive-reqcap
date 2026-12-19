@@ -1,3 +1,4 @@
+import TopScrollTable from '@/components/TopScrollTable'
 import { useEffect, useId, useRef, useState } from 'react'
 import { clientService } from '@/services'
 import type { Client } from '@/types'
@@ -191,7 +192,7 @@ export function BulkEmailModal({ clients, onClose, onDone }: Props) {
                 </p>
               )}
 
-              <div className="overflow-x-auto rounded border border-black/10 dark:border-white/10">
+              <TopScrollTable>
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="bg-black/5 dark:bg-white/5 text-left">
@@ -231,7 +232,7 @@ export function BulkEmailModal({ clients, onClose, onDone }: Props) {
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </TopScrollTable>
             </>
           ) : (
             <div>

@@ -17,7 +17,7 @@ class InvoiceSerializer(serializers.ModelSerializer):
             'billing_address', 'shipping_address', 'eway_bill_no',
             'dispatch_from_name', 'dispatch_from_gstin', 'dispatch_from_address',
             'sgst_rate', 'cgst_rate', 'igst_rate',
-            'shipping_cost', 'advance_rate', 'advance_received', 'processing_charge_rate',
+            'shipping_cost', 'advance_rate', 'advance_received', 'processing_charge_rate', 'discount',
             'items',
             'drive_file_id', 'drive_url',
             'created_by_name', 'created_at',

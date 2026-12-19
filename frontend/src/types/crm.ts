@@ -121,6 +121,13 @@ export interface SectionStatus {
   stages: StageStatusItem[]
 }
 
+export interface ResampleSample {
+  id: string
+  product_type: string
+  product_details: string
+  sample_batch_code: string
+}
+
 export interface ResampleNote {
   id: string
   cycle_from: number
@@ -452,12 +459,13 @@ export interface PaginatedResponse<T> {
 
 // ─── Invoices ─────────────────────────────────────────────────────────────────
 
-export type InvoiceType = 'product_batch' | 'product_simple' | 'printing' | 'final'
+export type InvoiceType = 'product_batch' | 'product_simple' | 'printing' | 'monocarton' | 'final'
 
 export const INVOICE_TYPE_LABELS: Record<InvoiceType, string> = {
   product_batch:  'Advance Invoice',
   product_simple: 'Sample Invoice',
   printing:       'Packaging or Printing Invoice',
+  monocarton:     'Monocarton Invoice',
   final:          'Final Invoice',
 }
 
@@ -465,6 +473,7 @@ export const INVOICE_TYPE_COLUMNS: Record<InvoiceType, string[]> = {
   product_batch:  ['Item', 'Batch No', 'Exp Date', 'Size (ml)', 'HSN/SAC', 'Rate/Item', 'Qty', 'Amount', 'Processing Charges', 'Services'],
   product_simple: ['Item', 'Rate/Item', 'Qty', 'Amount', 'Payable'],
   printing:       ['Item', 'Size (ml)', 'HSN/SAC', 'Rate/Item', 'Qty', 'Amount'],
+  monocarton:     ['Item', 'Size (ml)', 'HSN/SAC', 'Rate/Item', 'Qty', 'Amount'],
   final:          ['Item', 'Batch No', 'Exp Date', 'Size (ml)', 'HSN/SAC', 'Rate/Item', 'Qty', 'Amount', 'Processing Charges', 'Services', 'Shipment'],
 }
 
@@ -483,6 +492,12 @@ export interface InvoiceItem {
 }
 
 export type InvoiceStatus = 'draft' | 'final'
+
+export interface SampleProduct {
+  id: string
+  product_type: string
+  product_details: string
+}
 
 export interface Invoice {
   id: string
@@ -508,6 +523,7 @@ export interface Invoice {
   shipping_cost: string
   advance_rate: string
   advance_received: string
+  discount: string
   processing_charge_rate: string
   items: InvoiceItem[]
   drive_file_id: string
@@ -603,5 +619,6 @@ export interface InvoiceCreatePayload {
   advance_rate: string | number
   advance_received?: string | number
   processing_charge_rate?: string | number
+  discount?: string | number
   items: InvoiceItem[]
 }

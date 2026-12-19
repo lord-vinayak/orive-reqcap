@@ -5,9 +5,9 @@ import type {
   Manufacturer, Vendor, InternalTeamMember, VendorRating,
   VendorProjectPayment, DropdownOption, ProjectPayment, PaymentVendorOption,
   StageStatusResponse, StageCompletion, TaskItem, TaskStatus,
-  TaskComment, StandaloneTaskCreate, ResampleNote,
+  TaskComment, StandaloneTaskCreate, ResampleNote, ResampleSample,
   Invoice, InvoiceCreatePayload, InvoiceType, VendorCategory,
-  ServiceBaseRates, BillingInfo, BillingInfoPayload,
+  ServiceBaseRates, BillingInfo, BillingInfoPayload, SampleProduct,
 } from '@/types/crm'
 
 // ─── Projects ────────────────────────────────────────────────────────────────
@@ -50,16 +50,23 @@ export const crmApi = {
   getStageStatus: (projectId: string) =>
     api.get<StageStatusResponse>(`/crm/projects/${projectId}/stage-status/`),
 
-  completeStage: (projectId: string, stageKey: string, isComplete: boolean) =>
-    api.post<StageStatusResponse>(`/crm/projects/${projectId}/complete-stage/`, { stage_key: stageKey, is_complete: isComplete }),
+  completeStage: (projectId: string, stageKey: string, isComplete: boolean, productIds?: string[]) =>
+    api.post<StageStatusResponse>(`/crm/projects/${projectId}/complete-stage/`, { stage_key: stageKey, is_complete: isComplete, product_ids: productIds }),
+
+  sampleProducts: (projectId: string) =>
+    api.get<SampleProduct[]>(`/crm/projects/${projectId}/sample-products/`),
 
   completeSectionStages: (projectId: string, sectionKey: string) =>
     api.post<StageStatusResponse>(`/crm/projects/${projectId}/complete-section/`, { section_key: sectionKey }),
 
-  approveSample: (projectId: string, approved: boolean | 'other', reason?: string) =>
+  resampleSamples: (projectId: string) =>
+    api.get<ResampleSample[]>(`/crm/projects/${projectId}/resample-samples/`),
+
+  approveSample: (projectId: string, approved: boolean | 'other', reason?: string, sampleIds?: string[]) =>
     api.post<StageStatusResponse>(`/crm/projects/${projectId}/approve-sample/`, {
       approved,
       ...(reason ? { reason } : {}),
+      ...(sampleIds ? { sample_ids: sampleIds } : {}),
     }),
 
   editResampleNote: (id: string, reason: string) =>
@@ -366,6 +373,11 @@ export const crmApi = {
 
   previewInvoice: (data: InvoiceCreatePayload) =>
     api.post('/invoices/preview/', data, { responseType: 'blob' }),
+
+  downloadInvoicePdf: (id: string) =>
+    api.get(`/invoices/${id}/pdf/`, { responseType: 'blob' }),
+  downloadInvoiceXlsx: (id: string) =>
+    api.get(`/invoices/${id}/xlsx/`, { responseType: 'blob' }),
 
   deleteInvoice: (id: string) =>
     api.delete(`/invoices/${id}/`),

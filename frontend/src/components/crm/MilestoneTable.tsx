@@ -1,3 +1,4 @@
+import TopScrollTable from '@/components/TopScrollTable'
 import { useState } from 'react'
 import { crmApi } from '@/services/crm'
 import type { ProjectMilestone } from '@/types/crm'
@@ -27,7 +28,7 @@ export function MilestoneTable({ milestones, projectId, onRefresh }: MilestoneTa
   return (
     <section aria-labelledby="milestones-heading" className="bg-white dark:bg-slate-800 border border-black/10 dark:border-white/10 rounded-lg p-4">
       <h2 id="milestones-heading" className="font-semibold text-black dark:text-white mb-3 text-sm">Timeline Milestones</h2>
-      <div className="overflow-x-auto">
+      <TopScrollTable className="">
         <table className="w-full text-xs" aria-label="Project milestones and their status">
           <thead>
             <tr className="text-left border-b border-black/10 dark:border-white/10">
@@ -89,7 +90,7 @@ export function MilestoneTable({ milestones, projectId, onRefresh }: MilestoneTa
             ))}
           </tbody>
         </table>
-      </div>
+      </TopScrollTable>
     </section>
   )
 }

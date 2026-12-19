@@ -10,12 +10,14 @@ from rest_framework import status
 from .models import Invoice, BillingInfo
 from .serializers import InvoiceSerializer, BillingInfoSerializer
 from .pdf_export import build_invoice_pdf
+from .xlsx_export import XLSX_MIME, build_invoice_xlsx
 
 # Type prefix for invoice numbers — see next_number().
 TYPE_PREFIXES = {
     'product_batch':  'ADV',
     'product_simple': 'SAM',
     'printing':       'PP',
+    'monocarton':     'MC',
     'final':          'FIN',
 }
 
@@ -61,6 +63,34 @@ class InvoiceViewSet(viewsets.ModelViewSet):
             return Response({'detail': f'PDF generation failed: {exc}'}, status=500)
 
         return HttpResponse(pdf_bytes, content_type='application/pdf')
+
+    @action(detail=True, methods=['get'])
+    def xlsx(self, request, pk=None):
+        """Download a saved invoice as Excel. Built on request, nothing is stored."""
+        invoice = self.get_object()
+        try:
+            data = build_invoice_xlsx(invoice)
+        except Exception as exc:
+            return Response({'detail': f'Excel generation failed: {exc}'}, status=500)
+
+        response = HttpResponse(data, content_type=XLSX_MIME)
+        filename = invoice.invoice_number.replace('/', '-').replace('"', '')
+        response['Content-Disposition'] = f'attachment; filename="{filename}.xlsx"'
+        return response
+
+    @action(detail=True, methods=['get'])
+    def pdf(self, request, pk=None):
+        """Download a saved invoice as PDF. Built on request, nothing is stored."""
+        invoice = self.get_object()
+        try:
+            data = build_invoice_pdf(invoice)
+        except Exception as exc:
+            return Response({'detail': f'PDF generation failed: {exc}'}, status=500)
+
+        response = HttpResponse(data, content_type='application/pdf')
+        filename = invoice.invoice_number.replace('/', '-').replace('"', '')
+        response['Content-Disposition'] = f'attachment; filename="{filename}.pdf"'
+        return response
 
     def get_queryset(self):
         qs = Invoice.objects.select_related('project', 'created_by')

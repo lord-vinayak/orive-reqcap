@@ -105,6 +105,35 @@ html.dark *::after {
     @apply border-b border-black/5 dark:border-white/5 px-3 py-2 align-top
            text-black dark:text-slate-200;
   }
+  /* Thin, theme-matched bar used by TopScrollTable */
+  .top-scrollbar {
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+  @supports selector(::-webkit-scrollbar) {
+    .top-scrollbar::-webkit-scrollbar { height: 10px; }
+    .top-scrollbar::-webkit-scrollbar-track { background: transparent; }
+    .top-scrollbar::-webkit-scrollbar-thumb {
+      background: #EDD583; /* mustard-200 */
+      border: 2px solid transparent;
+      background-clip: padding-box;
+      border-radius: 9999px;
+    }
+    .top-scrollbar::-webkit-scrollbar-thumb:hover { background-color: #E4C046; }
+    .dark .top-scrollbar::-webkit-scrollbar-thumb { background-color: #475569; } /* slate-600 */
+    .dark .top-scrollbar::-webkit-scrollbar-thumb:hover { background-color: #64748b; }
+  }
+  @supports not selector(::-webkit-scrollbar) {
+    .top-scrollbar { scrollbar-width: thin; scrollbar-color: #EDD583 transparent; }
+    .dark .top-scrollbar { scrollbar-color: #475569 transparent; }
+  }
+  .no-scrollbar { scrollbar-width: none; }
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+  /* Keeps the up-and-down bar, hides the sideways one (TopScrollTable has it on top) */
+  .no-x-scrollbar::-webkit-scrollbar { width: 10px; height: 0; }
+  .no-x-scrollbar::-webkit-scrollbar-thumb { background: #EDD583; border-radius: 9999px; }
+  .dark .no-x-scrollbar::-webkit-scrollbar-thumb { background: #475569; }
+
   .badge {
     @apply inline-flex items-center px-2 py-0.5 rounded text-xs font-medium
            bg-mustard-50 dark:bg-mustard-800/40

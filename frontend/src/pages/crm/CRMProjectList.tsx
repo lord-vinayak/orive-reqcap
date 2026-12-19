@@ -1,3 +1,4 @@
+import TopScrollTable from '@/components/TopScrollTable'
 import { useEffect, useState, useId, useMemo } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import Layout from '@/components/Layout'
@@ -185,7 +186,7 @@ export default function CRMProjectList() {
         ) : filteredProjects.length === 0 ? (
           <p role="status" aria-live="polite" aria-atomic="true" className="text-black/60 dark:text-slate-300 text-sm">No projects found.</p>
         ) : (
-          <div className="overflow-x-auto rounded border border-black/10 dark:border-white/10">
+          <TopScrollTable>
             <table className="w-full text-sm" aria-label="Project list">
               <thead>
                 <tr className="bg-black/5 dark:bg-white/5 text-left">
@@ -242,7 +243,7 @@ export default function CRMProjectList() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </TopScrollTable>
         )}
       </div>
 

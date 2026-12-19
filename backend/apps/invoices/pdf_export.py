@@ -118,6 +118,15 @@ COLUMN_SPECS = {
         ('Qty',         'qty',          14),
         ('Amount',      '_amount',      26),
     ],
+    # Monocarton is laid out exactly like Packaging / Printing
+    'monocarton': [
+        ('Item',        'item_name',    50),
+        ('Size (in ml)','size_ml',      20),
+        ('HSN / SAC',   'hsn',          20),
+        ('Rate / Item', 'rate_per_item',24),
+        ('Qty',         'qty',          14),
+        ('Amount',      '_amount',      26),
+    ],
     'final': [
         ('Item',        'item_name',    44),
         ('Batch No',    'batch_no',     18),
@@ -306,7 +315,7 @@ def _build_bill_to(invoice, w, styles):
     bold_s = ParagraphStyle('BillBold', parent=styles['Normal'],
                              fontSize=8, fontName=_FONT_BOLD, textColor=BLACK)
 
-    if invoice.invoice_type == 'printing':
+    if invoice.invoice_type in ('printing', 'monocarton'):
         col1_w = w * 0.45
         col2_w = w * 0.55
         hdr_row = [
@@ -463,6 +472,110 @@ def _build_items_table(items, specs, w, styles):
     return [tbl]
 
 
+def _discount(invoice, items_total):
+    """Discount to apply, limited to the value of items and services."""
+    return min(_d(invoice.discount), items_total)
+
+
+# ── Totals (shared by the PDF and Excel exports) ─────────────────────────────
+# A summary row is (label, amount, rate_text, bold).
+
+def _discount_rows(discount):
+    return [('Discount', discount, '', False)] if discount else []
+
+
+def _tax_rows(invoice, taxable):
+    """Return (rows, total tax) for SGST / CGST / IGST."""
+    rows, total = [], Decimal('0')
+    for label, rate in (('SGST', invoice.sgst_rate), ('CGST', invoice.cgst_rate), ('IGST', invoice.igst_rate)):
+        amount = taxable * _d(rate) / 100
+        total += amount
+        rows.append((label, amount, f'{rate}%', False))
+    return rows, total
+
+
+def simple_summary(invoice):
+    """Summary rows for Sample and Packaging/Printing invoices."""
+    items = invoice.items or []
+    sum_total = sum(_d(it.get('rate_per_item', 0)) * _d(it.get('qty', 0)) for it in items)
+    discount = _discount(invoice, sum_total)
+    taxable = sum_total - discount
+
+    rows = []
+    if invoice.invoice_type == 'product_simple':
+        shipping = _d(invoice.shipping_cost)
+        taxable += shipping
+        rows.append(('Shipping', shipping, '', False))
+    tax_rows, tax = _tax_rows(invoice, taxable)
+    net = taxable + tax
+
+    rows += [('Sum Total Amount', sum_total, '', False), *_discount_rows(discount), *tax_rows,
+             ('Net Payable', net, '', True)]
+    if invoice.invoice_type in ('printing', 'monocarton') and _d(invoice.advance_rate):
+        rows.append(('Advance to be paid', net * _d(invoice.advance_rate) / 100, f'{invoice.advance_rate}%', False))
+    return rows
+
+
+def product_services(invoice):
+    """Split an Advance/Final invoice into product rows and service rows, with their totals."""
+    items = invoice.items or []
+    products = [it for it in items if it.get('category') != 'service']
+    services = [it for it in items if it.get('category') == 'service']
+
+    total_qty = sum(_d(it.get('qty', 0)) for it in products)
+    processing_rate = _d(getattr(invoice, 'processing_charge_rate', 0))
+    product_sum = sum(_d(it.get('rate_per_item', 0)) * _d(it.get('qty', 0)) for it in products)
+
+    # Synthetic row so Processing Charges shows inline in the Product Details table,
+    # in the same Rate/Qty/Amount columns as every other row.
+    processing_row = {
+        'item_name': 'Processing Charges',
+        'rate_per_item': str(processing_rate),
+        'qty': str(total_qty),
+    }
+    product_total = product_sum + total_qty * processing_rate
+    services_total = sum(_d(it.get('rate_per_item', 0)) * _d(it.get('qty', 1) or 1) for it in services)
+    return products + [processing_row], services, product_total, services_total
+
+
+def advance_summary(invoice, product_total, services_total):
+    total_payable = product_total + services_total
+    discount = _discount(invoice, total_payable)
+    taxable = total_payable - discount
+    tax_rows, tax = _tax_rows(invoice, taxable)
+    net = taxable + tax
+    return [
+        ('Total Payable (Product+Services)', total_payable, '', False),
+        *_discount_rows(discount),
+        *tax_rows,
+        ('Net Payable', net, '', True),
+        ('Advance to be paid', net * _d(invoice.advance_rate) / 100, f'{invoice.advance_rate}%', False),
+    ]
+
+
+def final_summary(invoice, product_total, services_total):
+    shipment = _d(invoice.shipping_cost)
+    total_payable = product_total + services_total + shipment
+    discount = _discount(invoice, product_total + services_total)
+    taxable = total_payable - discount
+    tax_rows, tax = _tax_rows(invoice, taxable)
+    post_tax = taxable + tax
+    advance_paid = _d(invoice.advance_received)
+    return [
+        ('Shipment', shipment, '', False),
+        ('Total Payable (Product+Services + Shipment)', total_payable, '', False),
+        *_discount_rows(discount),
+        *tax_rows,
+        ('Payable Post Tax', post_tax, '', True),
+        ('Advance Paid', advance_paid, '', False),
+        ('Net Payable', post_tax - advance_paid, '', True),
+    ]
+
+
+def _money(label, amount):
+    return ('- ' if label == 'Discount' else '') + _fmt(amount)
+
+
 def _build_footer(invoice, w, styles):
     """Sum rows — structure varies by invoice type."""
     lbl_s  = ParagraphStyle('FLbl', parent=styles['Normal'],
@@ -474,52 +587,15 @@ def _build_footer(invoice, w, styles):
     bold_s = ParagraphStyle('FBold', parent=styles['Normal'],
                              fontSize=8, fontName=_FONT_BOLD, textColor=BLACK, alignment=TA_RIGHT)
 
-    items = invoice.items or []
-    sum_total = sum(_d(it.get('rate_per_item', 0)) * _d(it.get('qty', 0)) for it in items)
-
     label_w = w * 0.55
     rate_w  = w * 0.15
     val_w   = w * 0.30
 
-    def _row(label, value, rate='', bold=False):
-        return [
-            Paragraph(label, lbl_s),
-            Paragraph(rate, rate_s),
-            Paragraph(value, bold_s if bold else val_s),
-        ]
-
-    if invoice.invoice_type == 'product_simple':
-        shipping = _d(invoice.shipping_cost)
-        taxable_amount = sum_total + shipping
-        sgst = taxable_amount * _d(invoice.sgst_rate) / 100
-        cgst = taxable_amount * _d(invoice.cgst_rate) / 100
-        igst = taxable_amount * _d(invoice.igst_rate) / 100
-        net_payable = taxable_amount + sgst + cgst + igst
-        data = [
-            _row('Shipping', _fmt(shipping)),
-            _row('Sum Total Amount', _fmt(sum_total)),
-            _row('SGST', _fmt(sgst), rate=f'{invoice.sgst_rate}%'),
-            _row('CGST', _fmt(cgst), rate=f'{invoice.cgst_rate}%'),
-            _row('IGST', _fmt(igst), rate=f'{invoice.igst_rate}%'),
-            _row('Net Payable', _fmt(net_payable), bold=True),
-        ]
-    else:
-        sgst = sum_total * _d(invoice.sgst_rate) / 100
-        cgst = sum_total * _d(invoice.cgst_rate) / 100
-        igst = sum_total * _d(invoice.igst_rate) / 100
-        net  = sum_total + sgst + cgst + igst
-
-        data = [
-            _row('Sum Total Amount', _fmt(sum_total)),
-            _row('SGST', _fmt(sgst), rate=f'{invoice.sgst_rate}%'),
-            _row('CGST', _fmt(cgst), rate=f'{invoice.cgst_rate}%'),
-            _row('IGST', _fmt(igst), rate=f'{invoice.igst_rate}%'),
-            _row('Net Payable', _fmt(net), bold=True),
-        ]
-
-        if invoice.invoice_type == 'printing' and _d(invoice.advance_rate):
-            advance_amt = net * _d(invoice.advance_rate) / 100
-            data.append(_row('Advance to be paid', _fmt(advance_amt), rate=f'{invoice.advance_rate}%'))
+    data = [
+        [Paragraph(label, lbl_s), Paragraph(rate, rate_s),
+         Paragraph(_money(label, amount), bold_s if bold else val_s)]
+        for label, amount, rate, bold in simple_summary(invoice)
+    ]
 
     return [_labelval_table(data, label_w, rate_w, val_w)]
 
@@ -591,28 +667,11 @@ def _build_product_services_sections(invoice, w, styles, column_spec_key):
     rate_w  = w * 0.15
     val_w   = w * 0.30
 
-    items = invoice.items or []
-    products = [it for it in items if it.get('category') != 'service']
-    services = [it for it in items if it.get('category') == 'service']
-
-    total_qty = sum(_d(it.get('qty', 0)) for it in products)
-    processing_rate = _d(getattr(invoice, 'processing_charge_rate', 0))
-    processing_amt = total_qty * processing_rate
-    product_sum = sum(_d(it.get('rate_per_item', 0)) * _d(it.get('qty', 0)) for it in products)
-
-    # Synthetic row so Processing Charges shows inline in the Product Details table,
-    # in the same Rate/Qty/Amount columns as every other row.
-    processing_row = {
-        'item_name': 'Processing Charges',
-        'rate_per_item': str(processing_rate),
-        'qty': str(total_qty),
-    }
-    product_total = product_sum + processing_amt
-    services_total = sum(_d(it.get('rate_per_item', 0)) * _d(it.get('qty', 1) or 1) for it in services)
+    product_rows, services, product_total, services_total = product_services(invoice)
 
     story = []
     story.append(_section_bar('Product Details', w, styles))
-    story += _build_items_table(products + [processing_row], COLUMN_SPECS[column_spec_key], w, styles)
+    story += _build_items_table(product_rows, COLUMN_SPECS[column_spec_key], w, styles)
     story.append(_labelval_table([_row('Product Total', _fmt(product_total), bold=True)], label_w, rate_w, val_w))
     story.append(Spacer(1, 2*mm))
 
@@ -639,21 +698,10 @@ def _build_advance_body(invoice, w, styles):
     rate_w  = w * 0.15
     val_w   = w * 0.30
 
-    total_payable = product_total + services_total
-    sgst = total_payable * _d(invoice.sgst_rate) / 100
-    cgst = total_payable * _d(invoice.cgst_rate) / 100
-    igst = total_payable * _d(invoice.igst_rate) / 100
-    net_payable = total_payable + sgst + cgst + igst
-    advance_amt = net_payable * _d(invoice.advance_rate) / 100
-
-    story.append(_labelval_table([
-        _row('Total Payable (Product+Services)', _fmt(total_payable)),
-        _row('SGST', _fmt(sgst), rate=f'{invoice.sgst_rate}%'),
-        _row('CGST', _fmt(cgst), rate=f'{invoice.cgst_rate}%'),
-        _row('IGST', _fmt(igst), rate=f'{invoice.igst_rate}%'),
-        _row('Net Payable', _fmt(net_payable), bold=True),
-        _row('Advance to be paid', _fmt(advance_amt), rate=f'{invoice.advance_rate}%'),
-    ], label_w, rate_w, val_w))
+    story.append(_labelval_table(
+        [_row(label, _money(label, amount), rate, bold)
+         for label, amount, rate, bold in advance_summary(invoice, product_total, services_total)],
+        label_w, rate_w, val_w))
     story.append(Spacer(1, 1*mm))
     story.append(Paragraph(ADVANCE_NOTE, note_s))
     return story
@@ -672,23 +720,8 @@ def _build_final_body(invoice, w, styles):
     rate_w  = w * 0.15
     val_w   = w * 0.30
 
-    shipment = _d(invoice.shipping_cost)
-    total_payable = product_total + services_total + shipment
-    sgst = total_payable * _d(invoice.sgst_rate) / 100
-    cgst = total_payable * _d(invoice.cgst_rate) / 100
-    igst = total_payable * _d(invoice.igst_rate) / 100
-    payable_post_tax = total_payable + sgst + cgst + igst
-    advance_paid = _d(invoice.advance_received)
-    net_payable = payable_post_tax - advance_paid
-
-    story.append(_labelval_table([
-        _row('Shipment', _fmt(shipment)),
-        _row('Total Payable (Product+Services + Shipment)', _fmt(total_payable)),
-        _row('SGST', _fmt(sgst), rate=f'{invoice.sgst_rate}%'),
-        _row('CGST', _fmt(cgst), rate=f'{invoice.cgst_rate}%'),
-        _row('IGST', _fmt(igst), rate=f'{invoice.igst_rate}%'),
-        _row('Payable Post Tax', _fmt(payable_post_tax), bold=True),
-        _row('Advance Paid', _fmt(advance_paid)),
-        _row('Net Payable', _fmt(net_payable), bold=True),
-    ], label_w, rate_w, val_w))
+    story.append(_labelval_table(
+        [_row(label, _money(label, amount), rate, bold)
+         for label, amount, rate, bold in final_summary(invoice, product_total, services_total)],
+        label_w, rate_w, val_w))
     return story

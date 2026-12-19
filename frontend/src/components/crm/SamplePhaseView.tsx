@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import type { StageStatusResponse, InternalTeamMember, ProjectFile } from '@/types/crm'
+import type { StageStatusResponse, InternalTeamMember, ProjectFile, ResampleSample } from '@/types/crm'
 import { StageCheckbox } from './StageCheckbox'
 import ResampleModal from './ResampleModal'
 
@@ -9,7 +9,8 @@ interface Props {
   activeStageKey: string | null
   setActiveStageKey: (key: string) => void
   onCompleteStage: (key: string, complete: boolean) => Promise<void>
-  onApproveSample: (approved: boolean | 'other', reason?: string) => Promise<void>
+  onApproveSample: (approved: boolean | 'other', reason?: string, sampleIds?: string[]) => Promise<void>
+  loadResampleSamples: () => Promise<ResampleSample[]>
   onSetOrderGate: (data: { order_booking_steps: Record<string, boolean>; order_booked: boolean }) => Promise<void>
   saving: boolean
   savingStageKeys?: Set<string>
@@ -21,7 +22,7 @@ interface Props {
 
 export function SamplePhaseView({
   stageStatus, projectId: _projectId, activeStageKey, setActiveStageKey,
-  onCompleteStage, onApproveSample, onSetOrderGate, saving, savingStageKeys,
+  onCompleteStage, onApproveSample, loadResampleSamples, onSetOrderGate, saving, savingStageKeys,
   teamMembers = [], onAssign, onUpload, files = [],
 }: Props) {
   const { sample_phase, order_booking_steps, order_booked, sample_rejected, resample_cycle, max_cycles, resample_notes } = stageStatus
@@ -76,6 +77,7 @@ export function SamplePhaseView({
                     maxCycles={max_cycles}
                     sampleRejected={sample_rejected}
                     onApprove={onApproveSample}
+                    loadResampleSamples={loadResampleSamples}
                     saving={saving}
                   />
                 ) : (
@@ -185,13 +187,14 @@ function StageSection({
 // ── Sample approval gate ──────────────────────────────────────────────────────
 
 function ApprovalGate({
-  stage, cycle, maxCycles, sampleRejected, onApprove, saving,
+  stage, cycle, maxCycles, sampleRejected, onApprove, loadResampleSamples, saving,
 }: {
   stage: StageStatusResponse['sample_phase']['pre_loop'][number]
   cycle: number
   maxCycles: number
   sampleRejected?: boolean
-  onApprove: (approved: boolean | 'other', reason?: string) => Promise<void>
+  onApprove: (approved: boolean | 'other', reason?: string, sampleIds?: string[]) => Promise<void>
+  loadResampleSamples: () => Promise<ResampleSample[]>
   saving: boolean
 }) {
   const [confirmingYes, setConfirmingYes] = useState(false)
@@ -306,8 +309,9 @@ function ApprovalGate({
       {showResampleModal && (
         <ResampleModal
           cycleFrom={cycle}
-          onConfirm={async (reason) => {
-            await onApprove(false, reason)
+          loadSamples={loadResampleSamples}
+          onConfirm={async (reason, sampleIds) => {
+            await onApprove(false, reason, sampleIds)
             setShowResampleModal(false)
           }}
           onClose={() => setShowResampleModal(false)}
@@ -334,6 +338,7 @@ function ApprovalGate({
 const ORDER_BOOKING_STEPS: { key: string; label: string }[] = [
   { key: 'invoice_shared',        label: 'Invoice Shared' },
   { key: 'order_booked_substage', label: 'Order Booked' },
+  { key: 'batch_code_email',      label: 'Sample batch code approval email sent' },
   { key: 'mou_shared',            label: 'MOU shared with the client' },
   { key: 'mou_signed',            label: 'MOU signed by client' },
   { key: 'trademark_gst',         label: 'Trade Mark + GST Details received from client' },
@@ -363,6 +368,19 @@ function OrderGate({
           <span className="text-green-600 dark:text-green-400 text-xl" aria-hidden="true">🎉</span>
           <p className="font-semibold text-green-700 dark:text-green-300">Order Booked — Move to Production Phase</p>
         </div>
+        {!steps.batch_code_email && (
+          <div role="alert" className="mt-3 flex items-center justify-between gap-3 flex-wrap rounded border border-red-500 bg-red-50 dark:bg-red-900/20 px-3 py-2">
+            <span className="text-sm font-medium text-red-700 dark:text-red-300">Sample batch code approval email not sent</span>
+            <button
+              type="button"
+              onClick={() => onSave({ order_booking_steps: { ...steps, batch_code_email: true }, order_booked: true })}
+              disabled={saving}
+              className="btn-secondary text-sm disabled:opacity-50"
+            >
+              Mark as sent
+            </button>
+          </div>
+        )}
       </div>
     )
   }
@@ -397,6 +415,7 @@ function OrderGate({
             stepKey={key}
             label={label}
             checked={!!localSteps[key]}
+            redFlag={key === 'batch_code_email' && !localSteps[key]}
             onToggle={toggle(key)}
             disabled={saving || saving2}
             files={files.filter((f) => f.stage_key === key)}
@@ -452,11 +471,12 @@ function OrderGate({
 // ── Order booking step row (checkbox + attach + inline file list) ─────────────
 
 function OrderStepRow({
-  stepKey, label, checked, onToggle, disabled, files, onUpload,
+  stepKey, label, checked, redFlag, onToggle, disabled, files, onUpload,
 }: {
   stepKey: string
   label: string
   checked: boolean
+  redFlag?: boolean
   onToggle: (e: React.ChangeEvent<HTMLInputElement>) => void
   disabled: boolean
   files: ProjectFile[]
@@ -476,7 +496,9 @@ function OrderStepRow({
             disabled={disabled}
             className="w-4 h-4 accent-mustard"
           />
-          <span className="text-sm text-black dark:text-white">{label}</span>
+          <span className={redFlag ? 'text-sm font-medium text-red-600 dark:text-red-400' : 'text-sm text-black dark:text-white'}>
+            {label}
+          </span>
         </label>
 
         {onUpload && (
