@@ -1,3 +1,4 @@
+import TopScrollTable from '@/components/TopScrollTable'
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import Layout from '@/components/Layout'
@@ -168,7 +169,7 @@ export default function RequirementView() {
               {requirement.products.length} row{requirement.products.length === 1 ? '' : 's'}
             </span>
           </div>
-          <div className="overflow-x-auto">
+          <TopScrollTable className="">
             <table className="w-full text-sm border-collapse">
               <thead>
                 <tr className="bg-mustard-50 dark:bg-slate-700 text-black/80 dark:text-slate-300 text-xs">
@@ -223,7 +224,7 @@ export default function RequirementView() {
                 })}
               </tbody>
             </table>
-          </div>
+          </TopScrollTable>
         </section>
 
         {/* ── Section 3: Notes ── */}
@@ -317,7 +318,7 @@ export default function RequirementView() {
                   {allEmails.length === 0 ? (
                     <p className="text-sm text-black/60 dark:text-slate-300">No emails sent yet.</p>
                   ) : (
-                    <div className="overflow-x-auto">
+                    <TopScrollTable className="">
                       <table className="w-full text-sm border-collapse">
                         <thead>
                           <tr className="text-xs text-black/60 dark:text-slate-300 border-b border-black/8 dark:border-white/8">
@@ -344,7 +345,7 @@ export default function RequirementView() {
                           ))}
                         </tbody>
                       </table>
-                    </div>
+                    </TopScrollTable>
                   )}
                 </div>
               )}
@@ -409,7 +410,7 @@ export default function RequirementView() {
                   {/* Proposal items (collapsible) */}
                   {isExpanded && (
                     <div id={`proposal-items-${proposal.id}`}>
-                      <div className="overflow-x-auto border-t border-black/10 dark:border-white/10">
+                      <TopScrollTable className="border-t border-black/10 dark:border-white/10">
                         <table className="w-full text-sm border-collapse">
                           <thead>
                             <tr className="bg-mustard-50/60 dark:bg-slate-700/60 text-xs text-black/80 dark:text-slate-300">
@@ -449,7 +450,7 @@ export default function RequirementView() {
                             })}
                           </tbody>
                         </table>
-                      </div>
+                      </TopScrollTable>
                       {/* Actions row */}
                       <div className="px-4 py-3 border-t border-black/10 dark:border-white/10 bg-white dark:bg-slate-800 flex items-center justify-between gap-3 flex-wrap">
                         <button

@@ -2,8 +2,10 @@ import io
 from datetime import date, datetime
 
 import openpyxl
-from django.db.models import Q
-from django.http import HttpResponse
+from django.db import transaction
+from django.db.models.functions import Coalesce
+from django.db.models import Count, Q
+from django.http import FileResponse, HttpResponse
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound
@@ -11,13 +13,15 @@ from rest_framework.parsers import MultiPartParser, FormParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from apps.files.drive_service import upload_file, delete_file
+from apps.files.drive_service import delete_file
+from apps.requirements_app.models import Requirement
 from .models import SampleTrackerRecord, SampleTrackerFile
 from .serializers import SampleTrackerRecordSerializer, SampleTrackerFileSerializer
+from .services import filled_products, product_summary, create_rows
 
 TEMPLATE_COLUMNS = [
     'date', 'client_name', 'product_type', 'product_details',
-    'sample_attempt_count', 'sample_no', 'sample_approved', 'feedback',
+    'sample_attempt_count', 'sample_approved', 'no_of_samples', 'feedback', 'sample_status', 'manufacturer', 'formulation_poc',
 ]
 
 MAX_UPLOAD_SIZE_BYTES = 10 * 1024 * 1024  # 10 MB
@@ -49,7 +53,13 @@ class SampleTrackerRecordViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
-        qs = SampleTrackerRecord.objects.all()
+        qs = SampleTrackerRecord.objects.annotate(
+            file_count=Count('files', filter=Q(files__kind='file')),
+            image_count=Count('files', filter=Q(files__kind='image')),
+            group_created=Coalesce('resample_of__created_at', 'created_at'),
+            group_id=Coalesce('resample_of_id', 'id'),
+        # Oldest first, with each row's resamples directly under it.
+        ).order_by('group_created', 'group_id', 'created_at', 'id')
         q = self.request.query_params.get('q')
         if q:
             qs = qs.filter(
@@ -66,6 +76,41 @@ class SampleTrackerRecordViewSet(viewsets.ModelViewSet):
             return Response({'detail': 'Only admin can delete.'}, status=403)
         return super().destroy(request, *args, **kwargs)
 
+    @transaction.atomic
+    def perform_destroy(self, record):
+        # If an original is deleted, its oldest resample takes its place.
+        heir = record.resamples.order_by('created_at', 'id').first()
+        if heir:
+            record.resamples.exclude(pk=heir.pk).update(resample_of=heir)
+            SampleTrackerRecord.objects.filter(pk=heir.pk).update(
+                resample_of=None, created_at=record.created_at,
+            )
+        record.delete()
+
+    # ------------------------------------------------------------------
+    # GET /api/sample-tracker/client-products/?name=
+    # ------------------------------------------------------------------
+    @action(detail=False, methods=['get'], url_path='client-products')
+    def client_products(self, request):
+        name = request.query_params.get('name', '').strip()
+        if not name:
+            return Response([])
+        requirements = (
+            Requirement.objects.filter(client__name__iexact=name)
+            .select_related('client').prefetch_related('products')
+        )
+        options = []
+        for requirement in requirements:
+            for product in filled_products(requirement):
+                product_type, product_details = product_summary(product)
+                options.append({
+                    'id': str(product.id),
+                    'label': f'{product_type or product.body_part} {product.size} ({requirement.client.phone_no})',
+                    'product_type': product_type,
+                    'product_details': product_details,
+                })
+        return Response(options)
+
     # ------------------------------------------------------------------
     # GET /api/sample-tracker/upload-template/
     # ------------------------------------------------------------------
@@ -73,7 +118,7 @@ class SampleTrackerRecordViewSet(viewsets.ModelViewSet):
     def download_template(self, request):
         wb = openpyxl.Workbook()
         ws = wb.active
-        ws.title = 'Final Formula Tracker'
+        ws.title = 'Sample Tracker'
 
         header_font = openpyxl.styles.Font(bold=True)
         header_fill = openpyxl.styles.PatternFill('solid', fgColor='FFF3CD')
@@ -83,7 +128,7 @@ class SampleTrackerRecordViewSet(viewsets.ModelViewSet):
             cell.font = header_font
             cell.fill = header_fill
 
-        widths = [14, 22, 18, 30, 18, 14, 16, 30]
+        widths = [14, 22, 18, 30, 18, 16, 16, 30, 16, 28, 22]
         for col_idx, width in enumerate(widths, start=1):
             ws.column_dimensions[openpyxl.utils.get_column_letter(col_idx)].width = width
 
@@ -97,9 +142,12 @@ class SampleTrackerRecordViewSet(viewsets.ModelViewSet):
             'product_type': 'Face Serum',
             'product_details': 'Vitamin C Serum, 30ml',
             'sample_attempt_count': 1,
-            'sample_no': 'S-001',
-            'sample_approved': 'Pending',
+            'sample_approved': 'Yes',
+            'no_of_samples': 3,
             'feedback': 'Awaiting client review',
+            'sample_status': 'Shipped',
+            'manufacturer': 'Example Manufacturer',
+            'formulation_poc': 'Example Name',
         }
         for col_idx, col_name in enumerate(TEMPLATE_COLUMNS, start=1):
             ws.cell(row=3, column=col_idx, value=sample[col_name])
@@ -112,7 +160,7 @@ class SampleTrackerRecordViewSet(viewsets.ModelViewSet):
             buf.read(),
             content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         )
-        response['Content-Disposition'] = 'attachment; filename="final_formula_tracker_template.xlsx"'
+        response['Content-Disposition'] = 'attachment; filename="sample_tracker_template.xlsx"'
         return response
 
     # ------------------------------------------------------------------
@@ -156,9 +204,11 @@ class SampleTrackerRecordViewSet(viewsets.ModelViewSet):
             if v is None:
                 return None
             try:
-                return int(float(v))
+                number = int(float(v))
             except (ValueError, TypeError):
                 return None
+            # Counts cannot be negative; the database rejects them.
+            return number if number >= 0 else None
 
         created = []
         to_create = []
@@ -170,23 +220,42 @@ class SampleTrackerRecordViewSet(viewsets.ModelViewSet):
             date_raw = row_data[idx['date']] if idx['date'] is not None and idx['date'] < len(row_data) else None
             parsed_date = _parse_date(date_raw)
 
+            # Accept "User Testing", "user testing" or "user_testing" in the sheet.
+            status_raw = cell(row_data, 'sample_status') or ''
+            sample_status = status_raw.lower().replace(' ', '_')
+            valid_statuses = dict(SampleTrackerRecord._meta.get_field('sample_status').choices)
+            if sample_status not in valid_statuses:
+                sample_status = ''
+
+            # Tidy yes/no spellings to match the dropdown; keep anything else as typed.
+            approved_raw = cell(row_data, 'sample_approved') or ''
+            approved = {'yes': 'Yes', 'y': 'Yes', 'no': 'No', 'n': 'No'}.get(approved_raw.lower(), approved_raw)
+
             to_create.append(SampleTrackerRecord(
+                sample_status=sample_status,
                 date=parsed_date,
                 client_name=cell(row_data, 'client_name') or '',
                 product_type=cell(row_data, 'product_type') or '',
                 product_details=cell(row_data, 'product_details') or '',
                 sample_attempt_count=int_or_none(row_data, 'sample_attempt_count'),
-                sample_no=cell(row_data, 'sample_no') or '',
-                sample_approved=cell(row_data, 'sample_approved') or '',
+                sample_approved=approved,
+                manufacturer=cell(row_data, 'manufacturer') or '',
+                formulation_poc=cell(row_data, 'formulation_poc') or '',
+                no_of_samples=int_or_none(row_data, 'no_of_samples'),
                 feedback=cell(row_data, 'feedback') or '',
                 created_by=request.user,
             ))
             entry = {'row': row_num, 'client_name': cell(row_data, 'client_name') or '—'}
+            warnings = []
             if date_raw and not parsed_date:
-                entry['warning'] = f'Could not parse date "{date_raw}" — left blank'
+                warnings.append(f'Could not parse date "{date_raw}" — left blank')
+            if status_raw and not sample_status:
+                warnings.append(f'Unknown sample status "{status_raw}" — left blank')
+            if warnings:
+                entry['warning'] = '; '.join(warnings)
             created.append(entry)
 
-        SampleTrackerRecord.objects.bulk_create(to_create)
+        create_rows(to_create)
         wb.close()
         return Response({'created': created, 'skipped': []}, status=200)
 
@@ -197,6 +266,9 @@ class SampleTrackerFilesViewSet(viewsets.ViewSet):
 
     def list(self, request, sample_tracker_id=None):
         files = SampleTrackerFile.objects.filter(sample_tracker_record_id=sample_tracker_id).select_related('uploaded_by')
+        kind = request.query_params.get('kind')
+        if kind:
+            files = files.filter(kind=kind)
         return Response(SampleTrackerFileSerializer(files, many=True).data)
 
     def create(self, request, sample_tracker_id=None):
@@ -205,28 +277,22 @@ class SampleTrackerFilesViewSet(viewsets.ViewSet):
         except SampleTrackerRecord.DoesNotExist:
             raise NotFound('Sample tracker record not found')
 
+        kind = request.data.get('kind', 'file')
+        if kind not in ('file', 'image'):
+            return Response({'detail': 'kind must be file or image'}, status=status.HTTP_400_BAD_REQUEST)
         file_obj = request.FILES.get('file')
         if not file_obj:
             return Response({'detail': 'No file uploaded'}, status=status.HTTP_400_BAD_REQUEST)
+        if kind == 'image' and not (file_obj.content_type or '').startswith('image/'):
+            return Response({'detail': 'The image must be an image file (PNG, JPG, etc.).'}, status=status.HTTP_400_BAD_REQUEST)
         if file_obj.size > MAX_UPLOAD_SIZE_BYTES:
             return Response({'detail': 'File exceeds the 10 MB upload limit.'}, status=status.HTTP_400_BAD_REQUEST)
 
-        try:
-            result = upload_file(
-                file_bytes=file_obj.read(),
-                filename=file_obj.name,
-                mimetype=file_obj.content_type or 'application/octet-stream',
-                client_name=record.client_name or 'Sample Tracker',
-                subfolder='Sample Tracker',
-            )
-        except Exception as e:
-            return Response({'detail': f'Drive upload failed: {e}'}, status=status.HTTP_502_BAD_GATEWAY)
-
         file_record = SampleTrackerFile.objects.create(
             sample_tracker_record=record,
-            drive_file_id=result['drive_file_id'],
-            drive_url=result['drive_url'],
+            file=file_obj,
             filename=file_obj.name,
+            kind=kind,
             uploaded_by=request.user,
         )
         return Response(SampleTrackerFileSerializer(file_record).data, status=status.HTTP_201_CREATED)
@@ -238,6 +304,18 @@ class SampleTrackerFilesViewSet(viewsets.ViewSet):
             file_record = SampleTrackerFile.objects.get(pk=pk, sample_tracker_record_id=sample_tracker_id)
         except SampleTrackerFile.DoesNotExist:
             raise NotFound()
-        delete_file(file_record.drive_file_id)
+        if file_record.file:
+            file_record.file.delete(save=False)
+        if file_record.drive_file_id:
+            delete_file(file_record.drive_file_id)
         file_record.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+    def download(self, request, pk=None, sample_tracker_id=None):
+        try:
+            file_record = SampleTrackerFile.objects.get(pk=pk, sample_tracker_record_id=sample_tracker_id)
+        except SampleTrackerFile.DoesNotExist:
+            raise NotFound()
+        if not file_record.file:
+            raise NotFound('This file is stored on Google Drive, not on the server.')
+        return FileResponse(file_record.file.open('rb'), as_attachment=True, filename=file_record.filename)

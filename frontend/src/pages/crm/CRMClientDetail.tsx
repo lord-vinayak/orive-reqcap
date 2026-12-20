@@ -1,3 +1,4 @@
+import TopScrollTable from '@/components/TopScrollTable'
 import { useEffect, useState } from 'react'
 import { useParams, Link, useNavigate } from 'react-router-dom'
 import Layout from '@/components/Layout'
@@ -226,7 +227,7 @@ export default function CRMClientDetail() {
           {requirements.length === 0 ? (
             <p className="text-black/60 dark:text-slate-300 text-sm">No requirements captured yet.</p>
           ) : (
-            <div className="overflow-x-auto rounded border border-black/10 dark:border-white/10">
+            <TopScrollTable>
               <table className="w-full text-sm" aria-label="Requirements for this client">
                 <thead>
                   <tr className="bg-black/5 dark:bg-white/5 text-left">
@@ -265,7 +266,7 @@ export default function CRMClientDetail() {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TopScrollTable>
           )}
         </section>
 

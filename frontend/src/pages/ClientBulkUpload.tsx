@@ -1,3 +1,4 @@
+import TopScrollTable from '@/components/TopScrollTable'
 import React, { useId, useRef, useState } from 'react'
 import Layout from '@/components/Layout'
 import { clientService } from '@/services'
@@ -152,7 +153,7 @@ function ImportTab() {
               <h2 id="created-heading" className="text-base font-semibold text-black dark:text-white mb-2">
                 <span aria-hidden="true">✓</span> Created ({result.created.length})
               </h2>
-              <div className="overflow-x-auto rounded border border-black/10 dark:border-white/10">
+              <TopScrollTable>
                 <table className="w-full text-sm" aria-label="Successfully created clients">
                   <thead>
                     <tr className="bg-black/5 dark:bg-white/5 text-left">
@@ -173,7 +174,7 @@ function ImportTab() {
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </TopScrollTable>
             </section>
           )}
 
@@ -182,7 +183,7 @@ function ImportTab() {
               <h2 id="skipped-heading" className="text-base font-semibold text-black dark:text-white mb-2">
                 <span aria-hidden="true">⚠</span> Skipped ({result.skipped.length})
               </h2>
-              <div className="overflow-x-auto rounded border border-amber-200 dark:border-amber-800">
+              <TopScrollTable className="rounded border border-amber-200 dark:border-amber-800">
                 <table className="w-full text-sm" aria-label="Skipped rows with reasons">
                   <thead>
                     <tr className="bg-amber-50 dark:bg-amber-900/20 text-left">
@@ -203,7 +204,7 @@ function ImportTab() {
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </TopScrollTable>
             </section>
           )}
 

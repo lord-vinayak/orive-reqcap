@@ -1,17 +1,33 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import type { ResampleSample } from '@/types/crm'
 
 interface Props {
   cycleFrom: number
   mode?: 'resample' | 'reject'
-  onConfirm: (reason: string) => Promise<void>
+  onConfirm: (reason: string, sampleIds?: string[]) => Promise<void>
+  /** Resample only: the booked samples to tick. */
+  loadSamples?: () => Promise<ResampleSample[]>
   onClose: () => void
 }
 
-export default function ResampleModal({ cycleFrom, mode = 'resample', onConfirm, onClose }: Props) {
+export default function ResampleModal({ cycleFrom, mode = 'resample', onConfirm, onClose, loadSamples }: Props) {
+  // null while loading
+  const [samples, setSamples] = useState<ResampleSample[] | null>(loadSamples ? null : [])
+  const [chosen, setChosen] = useState<string[]>([])
   const [reason, setReason] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+
+  useEffect(() => {
+    loadSamples?.()
+      .then(setSamples)
+      .catch(() => setError('Could not load the booked samples. Close this and try again.'))
+  }, [])
+
+  const toggle = (id: string) =>
+    setChosen((prev) => prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id])
+  const needsChoice = samples === null || (samples.length > 0 && chosen.length === 0)
 
   const handleConfirm = async () => {
     if (!reason.trim()) {
@@ -22,7 +38,7 @@ export default function ResampleModal({ cycleFrom, mode = 'resample', onConfirm,
     setError('')
     setSaving(true)
     try {
-      await onConfirm(reason.trim())
+      await onConfirm(reason.trim(), chosen.length ? chosen : undefined)
     } catch {
       setError('Failed to submit. Please try again.')
     } finally {
@@ -53,6 +69,31 @@ export default function ResampleModal({ cycleFrom, mode = 'resample', onConfirm,
           </div>
         </div>
 
+        {samples && samples.length > 0 && (
+          <fieldset className="space-y-2 max-h-48 overflow-y-auto">
+            <legend className="text-xs font-semibold text-black/60 dark:text-slate-400 mb-1">
+              Samples to resample <span aria-hidden="true" className="text-red-500">*</span>
+            </legend>
+            {samples.map((s) => (
+              <label key={s.id} className="flex gap-3 items-start rounded border border-black/10 dark:border-white/10 p-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  className="mt-1 accent-mustard"
+                  checked={chosen.includes(s.id)}
+                  onChange={() => toggle(s.id)}
+                />
+                <span className="text-sm">
+                  <span className="block font-medium text-black dark:text-white">{s.product_type || '—'} · {s.sample_batch_code}</span>
+                  <span className="block text-black/60 dark:text-slate-400">{s.product_details}</span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+        )}
+        {samples && samples.length === 0 && loadSamples && (
+          <p className="text-xs text-black/60 dark:text-slate-400">No Sample Tracker rows are linked to this project, so none will be added.</p>
+        )}
+
         <div>
           <label htmlFor="resample-reason" className="block text-xs font-semibold text-black/60 dark:text-slate-400 mb-1">
             Reason {mode === 'reject' ? 'for rejection' : 'for resampling'} <span aria-hidden="true" className="text-red-500">*</span>
@@ -82,7 +123,7 @@ export default function ResampleModal({ cycleFrom, mode = 'resample', onConfirm,
           </button>
           <button
             onClick={handleConfirm}
-            disabled={saving || !reason.trim()}
+            disabled={saving || !reason.trim() || needsChoice}
             className="flex-1 py-2.5 text-sm bg-amber-600 hover:bg-amber-700 text-white font-medium rounded-xl disabled:opacity-40 transition-colors focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-2"
           >
             {saving ? 'Submitting…' : mode === 'reject' ? 'Confirm Rejection' : 'Confirm Resample'}

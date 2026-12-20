@@ -1,3 +1,4 @@
+import TopScrollTable from '@/components/TopScrollTable'
 import React, { useEffect, useId, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import Layout from '@/components/Layout'
@@ -339,7 +340,7 @@ function BrowseTab() {
               No clients match the selected filters.
             </p>
           ) : (
-            <div className="overflow-x-auto rounded-xl border border-black/10 dark:border-white/10">
+            <TopScrollTable className="rounded-xl border border-black/10 dark:border-white/10">
               <table className="w-full text-sm" aria-label="All clients — browse records">
                 <thead>
                   <tr className="bg-black/3 dark:bg-white/3 text-left">
@@ -394,7 +395,7 @@ function BrowseTab() {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TopScrollTable>
           )}
         </>
       )}

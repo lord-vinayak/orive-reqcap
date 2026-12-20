@@ -1,3 +1,4 @@
+import TopScrollTable from '@/components/TopScrollTable'
 import { useEffect, useId, useRef, useState } from 'react'
 import Layout from '@/components/Layout'
 import { useAuthStore } from '@/store/authStore'
@@ -295,7 +296,7 @@ export default function IngredientInventory() {
         {loading ? (
           <div role="status" aria-live="polite" className="text-sm text-black/60 dark:text-slate-400">Loading…</div>
         ) : (
-          <div className="overflow-x-auto rounded border border-black/10 dark:border-white/10">
+          <TopScrollTable>
             <table className="w-full text-sm" aria-label="Ingredient inventory">
               <thead>
                 <tr className="bg-black/5 dark:bg-white/5 text-left">
@@ -343,7 +344,7 @@ export default function IngredientInventory() {
                 )}
               </tbody>
             </table>
-          </div>
+          </TopScrollTable>
         )}
 
         {count > PAGE_SIZE && (

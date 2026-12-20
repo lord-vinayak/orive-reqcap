@@ -1,3 +1,4 @@
+import TopScrollTable from '@/components/TopScrollTable'
 import { useEffect, useState, useId } from 'react'
 import { Link } from 'react-router-dom'
 import Layout from '@/components/Layout'
@@ -190,7 +191,7 @@ export default function CRMClientList() {
         ) : clients.length === 0 ? (
           <p role="status" aria-live="polite" aria-atomic="true" className="text-black/60 dark:text-slate-400 text-sm">No clients found.</p>
         ) : (
-          <div className="overflow-x-auto rounded border border-black/10 dark:border-white/10">
+          <TopScrollTable>
             <table className="w-full text-sm" aria-label="Client list">
               <thead>
                 <tr className="bg-black/5 dark:bg-white/5 text-left">
@@ -245,7 +246,7 @@ export default function CRMClientList() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </TopScrollTable>
         )}
 
         {count > PAGE_SIZE && (

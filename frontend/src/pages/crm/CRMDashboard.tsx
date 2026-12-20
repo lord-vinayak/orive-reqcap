@@ -1,3 +1,4 @@
+import TopScrollTable from '@/components/TopScrollTable'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, Legend } from 'recharts'
@@ -400,7 +401,7 @@ export default function CRMDashboard() {
                       {projectSearch ? 'No projects match your search.' : 'No projects to display.'}
                     </p>
                   ) : (
-                    <div className="overflow-x-auto rounded border border-black/10 dark:border-white/10">
+                    <TopScrollTable>
                       <table className="w-full text-sm" aria-label="Project health overview">
                         <thead>
                           <tr className="bg-black/5 dark:bg-white/5 text-left">
@@ -464,7 +465,7 @@ export default function CRMDashboard() {
                           ))}
                         </tbody>
                       </table>
-                    </div>
+                    </TopScrollTable>
                   )}
                   {projectCount > PROJECT_PAGE_SIZE && (
                     <div className="flex items-center justify-between mt-3 text-sm">
@@ -579,7 +580,7 @@ export default function CRMDashboard() {
                       {clientSearch ? 'No clients match your search.' : 'No clients to display.'}
                     </p>
                   ) : (
-                    <div className="overflow-x-auto rounded border border-black/10 dark:border-white/10">
+                    <TopScrollTable>
                       <table className="w-full text-sm" aria-label="Clients by lead status">
                         <thead>
                           <tr className="bg-black/5 dark:bg-white/5 text-left">
@@ -619,7 +620,7 @@ export default function CRMDashboard() {
                           ))}
                         </tbody>
                       </table>
-                    </div>
+                    </TopScrollTable>
                   )}
                   {activeClientBucket && clientBucketCount > CLIENT_PAGE_SIZE && (
                     <div className="flex items-center justify-between mt-3 text-sm">
@@ -695,7 +696,7 @@ export default function CRMDashboard() {
                 ✕
               </button>
             </div>
-            <div className="overflow-auto flex-1">
+            <TopScrollTable className="flex-1 min-h-0 flex flex-col" bodyClassName="flex-1 min-h-0">
               {pipelineModal.loading ? (
                 <p className="p-5 text-sm text-black/60 dark:text-slate-400">Loading…</p>
               ) : pipelineModal.projects.length === 0 ? (
@@ -741,7 +742,7 @@ export default function CRMDashboard() {
                   </tbody>
                 </table>
               )}
-            </div>
+            </TopScrollTable>
           </div>
         </div>
       )}

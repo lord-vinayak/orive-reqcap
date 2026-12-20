@@ -31,6 +31,9 @@ from .stage_definitions import (
 )
 from .consumers import broadcast_task_update
 from .task_emails import send_task_assignment_email
+from apps.sample_tracker.services import (
+    add_resample_rows, add_rows_for_project, bookable_products, product_summary, resamplable_rows,
+)
 
 
 # ── Task payload helper ───────────────────────────────────────────────────────
@@ -429,6 +432,16 @@ class CRMProjectViewSet(viewsets.ModelViewSet):
         }
         return Response(_build_stage_status(project, completion_map))
 
+    @action(detail=True, methods=['get'], url_path='sample-products')
+    def sample_products(self, request, pk=None):
+        """Products to choose from when marking Sample Booked."""
+        rows = []
+        for product in bookable_products(self.get_object()):
+            product_type, product_details = product_summary(product)
+            rows.append({'id': str(product.id), 'product_type': product_type,
+                         'product_details': product_details})
+        return Response(rows)
+
     # ── Stage completion ──────────────────────────────────────────────────────
 
     @action(detail=True, methods=['post'], url_path='complete-stage')
@@ -445,6 +458,12 @@ class CRMProjectViewSet(viewsets.ModelViewSet):
         if not stage_key:
             return Response({'detail': 'stage_key is required.'}, status=400)
 
+        product_ids = request.data.get('product_ids')
+        if product_ids is not None:
+            if not isinstance(product_ids, list) or not product_ids:
+                return Response({'detail': 'Choose at least one product.'}, status=400)
+            product_ids = {str(i) for i in product_ids}
+
         sc, _ = StageCompletion.objects.get_or_create(project=project, stage_key=stage_key)
         sc.is_complete = is_complete
         sc.completed_at = timezone.now() if is_complete else None
@@ -458,6 +477,9 @@ class CRMProjectViewSet(viewsets.ModelViewSet):
             update_fields.extend(['task_status', 'actual_closure_date'])
 
         sc.save(update_fields=update_fields)
+
+        if is_complete and stage_key == 'sample_booked':
+            add_rows_for_project(project, request.user, product_ids)
 
         if is_complete:
             if stage_key in ALL_ORDER_STAGE_KEYS:
@@ -517,6 +539,19 @@ class CRMProjectViewSet(viewsets.ModelViewSet):
 
     # ── Sample approval gate ──────────────────────────────────────────────────
 
+    @action(detail=True, methods=['get'], url_path='resample-samples')
+    def resample_samples(self, request, pk=None):
+        """Booked samples that can be chosen for resampling."""
+        return Response([
+            {
+                'id': str(row.id),
+                'product_type': row.product_type,
+                'product_details': row.product_details,
+                'sample_batch_code': row.sample_batch_code,
+            }
+            for row in resamplable_rows(self.get_object())
+        ])
+
     @action(detail=True, methods=['post'], url_path='approve-sample')
     def approve_sample(self, request, pk=None):
         """
@@ -575,6 +610,14 @@ class CRMProjectViewSet(viewsets.ModelViewSet):
             if not reason:
                 return Response({'detail': 'A resample reason is required.'}, status=400)
 
+            booked = {str(row.id) for row in resamplable_rows(project)}
+            sample_ids = request.data.get('sample_ids') or []
+            if booked and not (
+                isinstance(sample_ids, list) and sample_ids
+                and all(str(i) in booked for i in sample_ids)
+            ):
+                return Response({'detail': 'Choose which booked samples need resampling.'}, status=400)
+
             # Mark current approval as explicitly not complete (stays False)
             sc, _ = StageCompletion.objects.get_or_create(project=project, stage_key=approval_key)
             sc.is_complete = False
@@ -598,6 +641,8 @@ class CRMProjectViewSet(viewsets.ModelViewSet):
                 cycle_from=cycle,
                 defaults={'reason': reason, 'author': request.user},
             )
+
+            add_resample_rows(project, request.user, {str(i) for i in sample_ids}, reason)
 
             # Auto-post a tagged ProjectNote for the audit trail
             ProjectNote.objects.create(
@@ -625,9 +670,11 @@ class CRMProjectViewSet(viewsets.ModelViewSet):
         else:
             order_booked = bool(order_booked_raw)
 
+        newly_booked = order_booked and not project.order_booked
         project.order_booking_steps = steps if isinstance(steps, dict) else {}
         project.order_booked = order_booked
-        if order_booked:
+        # Only on first booking, so saving a booked project keeps its current stage.
+        if newly_booked:
             project.phase = 'order'
             project.project_stage = 'pkg_req_captured'
         project.save(update_fields=['order_booking_steps', 'order_booked', 'phase', 'project_stage', 'updated_at'])

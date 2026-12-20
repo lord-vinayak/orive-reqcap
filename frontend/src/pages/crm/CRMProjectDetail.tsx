@@ -1,9 +1,10 @@
+import TopScrollTable from '@/components/TopScrollTable'
 import { useEffect, useId, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import Layout from '@/components/Layout'
 import { crmApi } from '@/services/crm'
 import { useAuthStore } from '@/store/authStore'
-import type { CRMProject, ProjectNote, StageStatusResponse, StageStatusItem, ProjectPayment, InternalTeamMember, TaskItem, Invoice, BillingInfo } from '@/types/crm'
+import type { CRMProject, ProjectNote, StageStatusResponse, StageStatusItem, ProjectPayment, InternalTeamMember, TaskItem, Invoice, BillingInfo, SampleProduct } from '@/types/crm'
 import { INVOICE_TYPE_LABELS } from '@/types/crm'
 import { GenerateInvoiceModal } from '@/components/crm/GenerateInvoiceModal'
 import { BillingInfoModal } from '@/components/crm/BillingInfoModal'
@@ -16,6 +17,7 @@ import { OrderPhaseView } from '@/components/crm/OrderPhaseView'
 import { useTaskSocket } from '@/hooks/useTaskSocket'
 import { LeadStatusBadge } from '@/components/LeadStatusBadge'
 import { SendEmailModal } from '@/components/crm/SendEmailModal'
+import { SampleProductPicker } from '@/components/crm/SampleProductPicker'
 import { EmailHistoryPanel } from '@/components/crm/EmailHistoryPanel'
 import { getPipelineLeadStatus, PIPELINE_LEAD_STATUS_LABEL } from '@/constants/clientStatus'
 import type { LeadStatus } from '@/constants/clientStatus'
@@ -68,6 +70,8 @@ export default function CRMProjectDetail() {
   const [uploadError, setUploadError] = useState('')
   const [emailModalOpen, setEmailModalOpen] = useState(false)
   const [emailHistoryOpen, setEmailHistoryOpen] = useState(false)
+  const [sampleChoices, setSampleChoices] = useState<SampleProduct[] | null>(null)
+  const checkingSample = useRef(false)
   const pendingStages = useRef(0)
   const [savingStageKeys, setSavingStageKeys] = useState<Set<string>>(new Set())
   const phaseInitialized = useRef(false)
@@ -150,7 +154,24 @@ export default function CRMProjectDetail() {
 
   // ── Stage action handlers ──────────────────────────────────────────────────
 
+  // Booking a sample with several requirement products asks which ones to track first.
   const handleCompleteStage = async (key: string, complete: boolean) => {
+    if (!id) return
+    if (key !== 'sample_booked' || !complete) return saveStage(key, complete)
+    if (checkingSample.current) return
+    checkingSample.current = true
+    try {
+      const { data } = await crmApi.sampleProducts(id)
+      if (data.length > 1) setSampleChoices(data)
+      else await saveStage(key, complete)
+    } catch {
+      window.alert('Could not load the requirement products. Sample Booked was not ticked.')
+    } finally {
+      checkingSample.current = false
+    }
+  }
+
+  const saveStage = async (key: string, complete: boolean, productIds?: string[]) => {
     if (!id) return
     if (savingStageKeys.has(key)) return // this stage's own request is already in flight
     // Functional form: concurrent calls chain on latest state, not stale closure
@@ -158,7 +179,7 @@ export default function CRMProjectDetail() {
     pendingStages.current++
     setSavingStageKeys((prev) => new Set(prev).add(key))
     try {
-      await crmApi.completeStage(id, key, complete)
+      await crmApi.completeStage(id, key, complete, productIds)
     } catch {
       // reconcile fetch below will revert to server truth on error
     } finally {
@@ -184,11 +205,11 @@ export default function CRMProjectDetail() {
     }
   }
 
-  const handleApproveSample = async (approved: boolean | 'other', reason?: string) => {
+  const handleApproveSample = async (approved: boolean | 'other', reason?: string, sampleIds?: string[]) => {
     if (!id) return
     setActionSaving(true)
     try {
-      const res = await crmApi.approveSample(id, approved, reason)
+      const res = await crmApi.approveSample(id, approved, reason, sampleIds)
       setStageStatus(res.data)
       await fetchProject()
     } finally {
@@ -497,6 +518,7 @@ export default function CRMProjectDetail() {
                 setActiveStageKey={setActiveStageKey}
                 onCompleteStage={handleCompleteStage}
                 onApproveSample={handleApproveSample}
+                loadResampleSamples={() => crmApi.resampleSamples(id!).then((r) => r.data)}
                 onSetOrderGate={handleSetOrderGate}
                 saving={actionSaving}
                 savingStageKeys={savingStageKeys}
@@ -705,6 +727,14 @@ export default function CRMProjectDetail() {
           projectClientName={project.client_name}
           onClose={() => setPaymentPanelOpen(false)}
           onChanged={fetchPayments}
+        />
+      )}
+
+      {sampleChoices && (
+        <SampleProductPicker
+          products={sampleChoices}
+          onClose={() => setSampleChoices(null)}
+          onConfirm={(ids) => { setSampleChoices(null); saveStage('sample_booked', true, ids) }}
         />
       )}
 
@@ -997,20 +1027,22 @@ function PLSection({ payments }: { payments: import('@/types/crm').ProjectPaymen
   }
 
   const bySubType: Record<string, { label: string; paid: number; received: number; payable: number; receivable: number }> = {}
+  // A settled payable/receivable already has its own paid/received entry, so it is no longer pending.
+  const counted = payments.filter((p) => !p.is_settled)
   for (const p of payments) {
     const key = p.sub_type
     if (!bySubType[key]) bySubType[key] = { label: p.sub_type_display, paid: 0, received: 0, payable: 0, receivable: 0 }
-    bySubType[key][p.direction] += Number(p.amount)
   }
+  for (const p of counted) bySubType[p.sub_type][p.direction] += Number(p.amount)
   const rows = Object.entries(bySubType).map(([key, vals]) => ({
     key, label: vals.label,
     paid: vals.paid, received: vals.received, payable: vals.payable, receivable: vals.receivable,
     net: vals.received - vals.paid,
   }))
-  const totalPaid = payments.filter((p) => p.direction === 'paid').reduce((s, p) => s + Number(p.amount), 0)
-  const totalReceived = payments.filter((p) => p.direction === 'received').reduce((s, p) => s + Number(p.amount), 0)
-  const totalPayable = payments.filter((p) => p.direction === 'payable').reduce((s, p) => s + Number(p.amount), 0)
-  const totalReceivable = payments.filter((p) => p.direction === 'receivable').reduce((s, p) => s + Number(p.amount), 0)
+  const totalPaid = counted.filter((p) => p.direction === 'paid').reduce((s, p) => s + Number(p.amount), 0)
+  const totalReceived = counted.filter((p) => p.direction === 'received').reduce((s, p) => s + Number(p.amount), 0)
+  const totalPayable = counted.filter((p) => p.direction === 'payable').reduce((s, p) => s + Number(p.amount), 0)
+  const totalReceivable = counted.filter((p) => p.direction === 'receivable').reduce((s, p) => s + Number(p.amount), 0)
   const totalNet = totalReceived - totalPaid
 
   return (
@@ -1029,7 +1061,7 @@ function PLSection({ payments }: { payments: import('@/types/crm').ProjectPaymen
         )}
       </button>
       {open && (
-        <div className="overflow-x-auto rounded-lg border border-black/10 dark:border-white/10">
+        <TopScrollTable className="rounded-lg border border-black/10 dark:border-white/10">
           <table className="w-full text-sm">
             <thead>
               <tr className="bg-black/5 dark:bg-white/5 text-left">
@@ -1068,7 +1100,7 @@ function PLSection({ payments }: { payments: import('@/types/crm').ProjectPaymen
               </tr>
             </tfoot>
           </table>
-        </div>
+        </TopScrollTable>
       )}
     </section>
   )
@@ -1208,6 +1240,34 @@ function InvoicesSection({
     })
   }
 
+  const handlePdf = async (inv: Invoice) => {
+    try {
+      const res = await crmApi.downloadInvoicePdf(inv.id)
+      const url = URL.createObjectURL(res.data as Blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `${inv.invoice_number.replace(/\//g, '-')}.pdf`
+      a.click()
+      URL.revokeObjectURL(url)
+    } catch {
+      alert('Failed to download the PDF file.')
+    }
+  }
+
+  const handleExcel = async (inv: Invoice) => {
+    try {
+      const res = await crmApi.downloadInvoiceXlsx(inv.id)
+      const url = URL.createObjectURL(res.data as Blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `${inv.invoice_number.replace(/\//g, '-')}.xlsx`
+      a.click()
+      URL.revokeObjectURL(url)
+    } catch {
+      alert('Failed to download the Excel file.')
+    }
+  }
+
   const handleDelete = async (id: string) => {
     if (!confirm('Delete this invoice? This cannot be undone.')) return
     try {
@@ -1239,6 +1299,7 @@ function InvoicesSection({
               <th className="pb-2 font-medium">Comment</th>
               <th className="pb-2 font-medium">Generated by</th>
               <th className="pb-2 font-medium">PDF</th>
+              <th className="pb-2 font-medium">Excel</th>
               <th className="pb-2 font-medium"><span className="sr-only">Actions</span></th>
             </tr>
           </thead>
@@ -1262,11 +1323,27 @@ function InvoicesSection({
                 <td className="py-2 text-xs text-gray-600 dark:text-gray-300">{inv.comment || '—'}</td>
                 <td className="py-2 text-xs text-gray-500 dark:text-gray-400">{inv.created_by_name ?? '—'}</td>
                 <td className="py-2">
-                  {inv.drive_url ? (
-                    <a href={inv.drive_url} target="_blank" rel="noopener noreferrer"
-                       className="text-xs text-blue-600 dark:text-blue-400 hover:underline">
-                      Open ↗
-                    </a>
+                  {inv.status === 'final' ? (
+                    <button
+                      type="button"
+                      onClick={() => handlePdf(inv)}
+                      className="text-xs text-blue-600 dark:text-blue-400 hover:underline"
+                      aria-label={`Download invoice ${inv.invoice_number} as PDF`}
+                    >
+                      Download
+                    </button>
+                  ) : <span className="text-xs text-gray-400">—</span>}
+                </td>
+                <td className="py-2">
+                  {inv.status === 'final' ? (
+                    <button
+                      type="button"
+                      onClick={() => handleExcel(inv)}
+                      className="text-xs text-blue-600 dark:text-blue-400 hover:underline"
+                      aria-label={`Download invoice ${inv.invoice_number} as Excel`}
+                    >
+                      Download
+                    </button>
                   ) : <span className="text-xs text-gray-400">—</span>}
                 </td>
                 <td className="py-2">

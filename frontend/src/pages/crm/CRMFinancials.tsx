@@ -1,3 +1,4 @@
+import TopScrollTable from '@/components/TopScrollTable'
 import React, { useEffect, useId, useMemo, useState } from 'react'
 import Layout from '@/components/Layout'
 import { crmApi } from '@/services/crm'
@@ -264,7 +265,7 @@ export default function CRMFinancials() {
               {projectRows.length === 0 ? (
                 <Empty />
               ) : (
-                <div className="overflow-x-auto rounded border border-black/10 dark:border-white/10">
+                <TopScrollTable>
                   <table className="w-full text-sm" aria-label="Breakdown by project">
                     <thead>
                       <tr className="bg-black/5 dark:bg-white/5 text-left">
@@ -296,7 +297,7 @@ export default function CRMFinancials() {
                       ))}
                     </tbody>
                   </table>
-                </div>
+                </TopScrollTable>
               )}
             </section>
 
@@ -467,7 +468,7 @@ function BreakdownTable({ rows, firstColLabel, onLabelClick }: {
   onLabelClick?: (value: string) => void
 }) {
   return (
-    <div className="overflow-x-auto rounded border border-black/10 dark:border-white/10">
+    <TopScrollTable>
       <table className="w-full text-sm" aria-label={`Breakdown by ${firstColLabel}`}>
         <thead>
           <tr className="bg-black/5 dark:bg-white/5 text-left">
@@ -499,7 +500,7 @@ function BreakdownTable({ rows, firstColLabel, onLabelClick }: {
           ))}
         </tbody>
       </table>
-    </div>
+    </TopScrollTable>
   )
 }
 
@@ -507,7 +508,7 @@ function AllRowsTable({ payments }: { payments: ProjectPayment[] }) {
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const sorted = [...payments].sort((a, b) => b.payment_date.localeCompare(a.payment_date))
   return (
-    <div className="overflow-x-auto rounded border border-black/10 dark:border-white/10">
+    <TopScrollTable>
       <table className="w-full text-sm" aria-label="All payment rows">
         <thead>
           <tr className="bg-black/5 dark:bg-white/5 text-left">
@@ -584,7 +585,7 @@ function AllRowsTable({ payments }: { payments: ProjectPayment[] }) {
           ))}
         </tbody>
       </table>
-    </div>
+    </TopScrollTable>
   )
 }
 
@@ -667,7 +668,7 @@ function PendingModal({ direction, payments, onClose }: {
         </div>
 
         {/* Table */}
-        <div className="overflow-auto flex-1">
+        <TopScrollTable className="flex-1 min-h-0 flex flex-col" bodyClassName="flex-1 min-h-0">
           {sorted.length === 0 ? (
             <p className="px-6 py-8 text-black/60 dark:text-slate-300 text-sm">No pending entries.</p>
           ) : (
@@ -717,7 +718,7 @@ function PendingModal({ direction, payments, onClose }: {
               </tfoot>
             </table>
           )}
-        </div>
+        </TopScrollTable>
       </div>
     </div>
   )

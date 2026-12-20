@@ -1,6 +1,7 @@
 import uuid
 from datetime import date
 from django.db import models
+from django.core.validators import MinValueValidator
 from django.conf import settings
 
 
@@ -9,6 +10,7 @@ class Invoice(models.Model):
         ('product_batch',  'Advance Invoice'),
         ('product_simple', 'Sample Invoice'),
         ('printing',       'Packaging or Printing Invoice'),
+        ('monocarton',     'Monocarton Invoice'),
         ('final',          'Final Invoice'),
     ]
 
@@ -43,6 +45,10 @@ class Invoice(models.Model):
     sgst_rate        = models.DecimalField(max_digits=5, decimal_places=2, default=0)
     cgst_rate        = models.DecimalField(max_digits=5, decimal_places=2, default=0)
     igst_rate        = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+
+    # Flat amount taken off items and services before GST (never off shipping)
+    discount          = models.DecimalField(max_digits=10, decimal_places=2, default=0,
+                                            validators=[MinValueValidator(0)])
 
     # Type-specific extras
     shipping_cost     = models.DecimalField(max_digits=10, decimal_places=2, default=0)

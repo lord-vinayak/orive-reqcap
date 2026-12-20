@@ -505,6 +505,8 @@ export interface SampleTrackerUploadResult {
 }
 
 export const sampleTrackerService = {
+  clientProducts: async (name: string) =>
+    (await api.get<{ id: string; label: string; product_type: string; product_details: string }[]>('/sample-tracker/client-products/', { params: { name } })).data,
   list: async (params: { q?: string; page?: number; page_size?: number } = {}) =>
     (await api.get<{ count: number; next: string | null; previous: string | null; results: SampleTrackerRecord[] } | SampleTrackerRecord[]>('/sample-tracker/', { params })).data,
   create: async (data: Partial<SampleTrackerRecord>) => (await api.post<SampleTrackerRecord>('/sample-tracker/', data)).data,
@@ -525,22 +527,33 @@ export const sampleTrackerService = {
       const url = URL.createObjectURL(new Blob([r.data]))
       const a = document.createElement('a')
       a.href = url
-      a.download = 'final_formula_tracker_template.xlsx'
+      a.download = 'sample_tracker_template.xlsx'
       a.click()
       URL.revokeObjectURL(url)
     }),
 
-  listFiles: async (id: string) =>
-    (await api.get<SampleTrackerFile[]>(`/sample-tracker/${id}/files/`)).data,
-  uploadFile: async (id: string, file: File) => {
+  listFiles: async (id: string, kind?: 'file' | 'image') =>
+    (await api.get<SampleTrackerFile[]>(`/sample-tracker/${id}/files/`, { params: kind ? { kind } : {} })).data,
+  uploadFile: async (id: string, file: File, kind: 'file' | 'image' = 'file') => {
     const form = new FormData()
     form.append('file', file)
+    form.append('kind', kind)
     const { data } = await api.post<SampleTrackerFile>(`/sample-tracker/${id}/files/`, form, {
       headers: { 'Content-Type': 'multipart/form-data' },
     })
     return data
   },
   deleteFile: async (id: string, fileId: string) => api.delete(`/sample-tracker/${id}/files/${fileId}/`),
+  // Files kept on the server need the login token, so they are fetched and saved from here, not linked.
+  downloadFile: async (id: string, file: SampleTrackerFile) => {
+    const res = await api.get(`/sample-tracker/${id}/files/${file.id}/download/`, { responseType: 'blob' })
+    const url = URL.createObjectURL(res.data as Blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = file.filename
+    a.click()
+    URL.revokeObjectURL(url)
+  },
 }
 
 export interface BMRTrackerUploadRow {

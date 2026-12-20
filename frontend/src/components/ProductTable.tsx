@@ -1,3 +1,4 @@
+import TopScrollTable from '@/components/TopScrollTable'
 import { useState } from 'react'
 import type { RequirementProduct } from '@/types'
 import {
@@ -85,7 +86,7 @@ export default function ProductTable({
         {allErrors.length > 0 ? `${allErrors.length} validation error${allErrors.length > 1 ? 's' : ''}: ${allErrors.join('. ')}` : ''}
       </div>
 
-      <div className="overflow-x-auto min-h-[220px]">
+      <TopScrollTable className="min-h-[220px]">
         <table className="w-full text-sm border-collapse">
           <caption className="sr-only">Product details — {products.length} row{products.length !== 1 ? 's' : ''}</caption>
           <thead>
@@ -507,7 +508,7 @@ export default function ProductTable({
             )}
           </tbody>
         </table>
-      </div>
+      </TopScrollTable>
 
       <div className="px-4 py-3 border-t border-black/10 dark:border-white/10 bg-white dark:bg-slate-800 flex flex-wrap gap-2">
         <button

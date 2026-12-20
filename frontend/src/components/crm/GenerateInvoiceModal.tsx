@@ -1,3 +1,4 @@
+import TopScrollTable from '@/components/TopScrollTable'
 import { useEffect, useId, useRef, useState } from 'react'
 import { crmApi } from '@/services/crm'
 import type { Invoice, InvoiceType, InvoiceItem, InvoiceCreatePayload, InvoiceStatus, BillingInfo, ServiceKey } from '@/types/crm'
@@ -19,7 +20,7 @@ interface Props {
 
 type Step = 'template' | 'form' | 'preview' | 'generating' | 'done'
 
-const INVOICE_TYPES: InvoiceType[] = ['product_simple', 'printing', 'product_batch', 'final']
+const INVOICE_TYPES: InvoiceType[] = ['product_simple', 'printing', 'monocarton', 'product_batch', 'final']
 
 const BLANK_ITEM = (): InvoiceItem => ({
   item_name: '', hsn: '', size_ml: 0,
@@ -31,6 +32,7 @@ const TYPE_ITEM_FIELDS: Record<InvoiceType, (keyof InvoiceItem)[]> = {
   product_batch:  ['item_name', 'batch_no', 'exp_date', 'size_ml', 'hsn', 'rate_per_item', 'qty'],
   product_simple: ['item_name', 'rate_per_item', 'qty'],
   printing:       ['item_name', 'size_ml', 'hsn', 'rate_per_item', 'qty'],
+  monocarton:     ['item_name', 'size_ml', 'hsn', 'rate_per_item', 'qty'],
   final:          ['item_name', 'batch_no', 'exp_date', 'size_ml', 'hsn', 'rate_per_item', 'qty'],
 }
 
@@ -42,7 +44,7 @@ const ITEM_FIELD_LABELS: Record<keyof InvoiceItem, string> = {
 
 // Printing, Advance, and Final print "HSN / SAC" instead of the shared "HSN" label
 function fieldLabel(f: keyof InvoiceItem, invoiceType: InvoiceType): string {
-  if (f === 'hsn' && (invoiceType === 'printing' || invoiceType === 'product_batch' || invoiceType === 'final')) {
+  if (f === 'hsn' && (invoiceType === 'printing' || invoiceType === 'monocarton' || invoiceType === 'product_batch' || invoiceType === 'final')) {
     return 'HSN / SAC'
   }
   return ITEM_FIELD_LABELS[f]
@@ -53,6 +55,7 @@ const TYPE_COMPUTED_FIELDS: Record<InvoiceType, ('Amount' | 'Payable')[]> = {
   product_batch:  ['Amount'],
   product_simple: ['Amount', 'Payable'],
   printing:       ['Amount'],
+  monocarton:     ['Amount'],
   final:          ['Amount'],
 }
 
@@ -169,14 +172,20 @@ export function GenerateInvoiceModal({
   const [gstLocation, setGstLocation] = useState<'within' | 'outside'>(
     Number(draftInvoice?.igst_rate ?? 0) > 0 ? 'outside' : 'within'
   )
-  const gstRates = gstLocation === 'within'
-    ? { sgst: '9', cgst: '9', igst: '0' }
-    : { sgst: '0', cgst: '0', igst: '18' }
+  // Monocarton is always taxed at 5%; every other type at 18%.
+  const gstRates = invoiceType === 'monocarton'
+    ? (gstLocation === 'within'
+        ? { sgst: '2.5', cgst: '2.5', igst: '0' }
+        : { sgst: '0', cgst: '0', igst: '5' })
+    : (gstLocation === 'within'
+        ? { sgst: '9', cgst: '9', igst: '0' }
+        : { sgst: '0', cgst: '0', igst: '18' })
 
   // Type-specific
   const [shippingCost, setShippingCost] = useState(draftInvoice?.shipping_cost ?? '0')
   const [advanceRate, setAdvanceRate] = useState(draftInvoice?.advance_rate ?? '0')
   const [advanceReceived, setAdvanceReceived] = useState(draftInvoice?.advance_received ?? '0')
+  const [discount, setDiscount] = useState(draftInvoice?.discount ?? '0')
   const [processingChargeRate, setProcessingChargeRate] = useState(draftInvoice?.processing_charge_rate ?? '0')
   const [dispatchFromName, setDispatchFromName] = useState(draftInvoice?.dispatch_from_name || billingInfo?.dispatch_from_name || '')
   const [dispatchFromGstin, setDispatchFromGstin] = useState(draftInvoice?.dispatch_from_gstin || billingInfo?.dispatch_from_gstin || '')
@@ -251,8 +260,9 @@ export function GenerateInvoiceModal({
     cgst_rate: gstRates.cgst,
     igst_rate: gstRates.igst,
     shipping_cost: (invoiceType === 'product_simple' || invoiceType === 'final') ? shippingCost : 0,
-    advance_rate: (invoiceType === 'product_batch' || invoiceType === 'printing') ? advanceRate : 0,
+    advance_rate: (invoiceType === 'product_batch' || invoiceType === 'printing' || invoiceType === 'monocarton') ? advanceRate : 0,
     advance_received: invoiceType === 'final' ? advanceReceived : 0,
+    discount: Math.max(0, Number(discount) || 0).toFixed(2),
     processing_charge_rate: (invoiceType === 'product_batch' || invoiceType === 'final') ? processingChargeRate : 0,
     dispatch_from_name: invoiceType === 'final' ? dispatchFromName : '',
     dispatch_from_gstin: invoiceType === 'final' ? dispatchFromGstin : '',
@@ -401,6 +411,10 @@ export function GenerateInvoiceModal({
                 </div>
               )}
 
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="Discount (₹, before GST)" value={discount} onChange={setDiscount} type="number" />
+              </div>
+
               {/* GST — printed as tax rows for every invoice type */}
               <div>
                 <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">Billing Location</h3>
@@ -419,7 +433,9 @@ export function GenerateInvoiceModal({
                     >
                       {opt === 'within' ? 'Within Haryana' : 'Outside Haryana'}
                       <span className="block text-xs font-normal mt-0.5 opacity-70">
-                        {opt === 'within' ? 'SGST 9% + CGST 9%' : 'IGST 18%'}
+                        {invoiceType === 'monocarton'
+                          ? (opt === 'within' ? 'SGST 2.5% + CGST 2.5%' : 'IGST 5%')
+                          : (opt === 'within' ? 'SGST 9% + CGST 9%' : 'IGST 18%')}
                       </span>
                     </button>
                   ))}
@@ -435,7 +451,7 @@ export function GenerateInvoiceModal({
                   </div>
                 </div>
               )}
-              {(invoiceType === 'product_batch' || invoiceType === 'printing') && (
+              {(invoiceType === 'product_batch' || invoiceType === 'printing' || invoiceType === 'monocarton') && (
                 <div>
                   <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">Extras</h3>
                   <div className="grid grid-cols-2 gap-3">
@@ -651,7 +667,7 @@ function ItemsTable({
   removeItem: (idx: number) => void
 }) {
   return (
-    <div className="overflow-x-auto">
+    <TopScrollTable className="">
       <table className="w-full text-xs border border-gray-200 dark:border-slate-600 rounded">
         <thead>
           <tr className="bg-yellow-50 dark:bg-yellow-900/20">
@@ -711,7 +727,7 @@ function ItemsTable({
           ))}
         </tbody>
       </table>
-    </div>
+    </TopScrollTable>
   )
 }
 

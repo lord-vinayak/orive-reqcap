@@ -1,3 +1,4 @@
+import TopScrollTable from '@/components/TopScrollTable'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useParams } from 'react-router-dom'
@@ -345,7 +346,7 @@ export default function ProposalPage() {
                 : `Showing 10 of ${results.length} — refine filters to narrow down`}
             </p>
 
-            <div className="overflow-x-auto">
+            <TopScrollTable className="">
               <table className="table-clean">
                 <thead>
                   <tr>
@@ -388,7 +389,7 @@ export default function ProposalPage() {
                   })}
                 </tbody>
               </table>
-            </div>
+            </TopScrollTable>
           </section>}
 
           {/* ── Bottom pane: editable costing table — full width ── */}
@@ -595,7 +596,7 @@ function EditableItemsTable({
   }
 
   return (
-    <div className="overflow-x-auto">
+    <TopScrollTable className="">
       <table className="w-full text-sm border-collapse" aria-label="Client Costing items">
         <thead>
           <tr className="bg-mustard-50 text-black/80">
@@ -697,7 +698,7 @@ function EditableItemsTable({
           })}
         </tbody>
       </table>
-    </div>
+    </TopScrollTable>
   )
 }
 
@@ -718,85 +719,87 @@ function ProposalPreview({ proposal, requirement }: { proposal: Proposal; requir
     { label: 'Derma Testing', rate: '₹15,000 / Product', tag: 'Optional' },
   ]
   return (
-    <section className="card overflow-x-auto">
+    <section className="card">
       <p className="text-xs text-black/60 mb-3">Preview of the Excel that will be exported.</p>
-      <div className="border border-black/15 min-w-[1100px]">
-        <table className="w-full text-sm">
-          <thead>
-            <tr>
-              <th colSpan={TOTAL_COLS} className="bg-mustard text-black font-bold text-center py-3 text-xl">
-                SKINOVATION SCIENCES
-              </th>
-            </tr>
-            <tr>
-              <th colSpan={TOTAL_COLS} className="bg-mustard-50 text-center py-2 font-semibold border-b border-black/10">
-                Client Costing
-              </th>
-            </tr>
-            <tr>
-              <td colSpan={TOTAL_COLS} className="px-4 py-3 border-b border-black/10">
-                <div className="grid grid-cols-[180px_1fr] gap-y-1 text-sm">
-                  <div className="font-medium">Date</div><div>{today}</div>
-                  <div className="font-medium">Client Name</div><div>{client?.name || ''}</div>
-                  <div className="font-medium">Phone</div><div>{client?.phone_no || ''}</div>
-                  <div className="font-medium">Point of Contact</div><div>{client?.poc_name || ''}</div>
-                </div>
-              </td>
-            </tr>
-            <tr className="bg-mustard text-black text-xs">
-              <th scope="col" className="text-left px-3 py-2 whitespace-nowrap">Body Part</th>
-              <th scope="col" className="text-left px-3 py-2 whitespace-nowrap">Product Type</th>
-              <th scope="col" className="text-left px-3 py-2 whitespace-nowrap">Sub Product Type</th>
-              <th scope="col" className="text-left px-3 py-2 whitespace-nowrap">Key Benefits</th>
-              <th scope="col" className="text-left px-3 py-2 whitespace-nowrap">Specific Ingredients</th>
-              <th scope="col" className="text-left px-3 py-2 whitespace-nowrap">Color</th>
-              <th scope="col" className="text-left px-3 py-2 whitespace-nowrap">Fragrance</th>
-              <th scope="col" className="text-left px-3 py-2 whitespace-nowrap">Size</th>
-              <th scope="col" className="text-left px-3 py-2 whitespace-nowrap">Packaging</th>
-              <th scope="col" className="text-right px-3 py-2 whitespace-nowrap">RM Cost (per kg)</th>
-              <th scope="col" className="text-right px-3 py-2 whitespace-nowrap">RM Cost (per unit)</th>
-              <th scope="col" className="text-right px-3 py-2 whitespace-nowrap">Manufacturing Cost</th>
-              <th scope="col" className="text-right px-3 py-2 whitespace-nowrap">Estimated Unit Cost</th>
-              <th scope="col" className="text-right px-3 py-2 whitespace-nowrap">Tentative Packaging Cost <span className="text-amber-400 font-semibold" aria-label="tentative">~</span></th>
-              <th scope="col" className="text-right px-3 py-2 whitespace-nowrap">Label Cost <span className="text-amber-400 font-semibold" aria-label="tentative">~</span></th>
-              <th scope="col" className="text-right px-3 py-2 whitespace-nowrap">Tentative Monocarton Cost <span className="text-amber-400 font-semibold" aria-label="tentative">~</span></th>
-              <th scope="col" className="text-right px-3 py-2 whitespace-nowrap">Per Unit Cost <span className="text-amber-400 font-semibold" aria-label="tentative">~</span></th>
-              <th scope="col" className="text-right px-3 py-2 whitespace-nowrap">MOQ</th>
-              <th scope="col" className="text-right px-3 py-2 whitespace-nowrap">Total Cost <span className="text-amber-400 font-semibold" aria-label="tentative">~</span></th>
-            </tr>
-          </thead>
-          <tbody>
-            {proposal.items.map((it, i) => {
-              const c = it.catalog_data as Record<string, any>
-              const kb = [c.kb_tag1, c.kb_tag2, c.kb_tag3].filter(Boolean).join(', ')
-              const cv = computedCosts(c as Record<string, unknown>)
-              return (
-                <tr key={it.id} className={i % 2 === 1 ? 'bg-black/[0.02]' : ''}>
-                  <td className="px-3 py-2 border-t border-black/5 text-xs">{c.body_part}</td>
-                  <td className="px-3 py-2 border-t border-black/5 text-xs">{c.product_type}</td>
-                  <td className="px-3 py-2 border-t border-black/5 text-xs">{c.sub_product_type}</td>
-                  <td className="px-3 py-2 border-t border-black/5 text-xs">{kb}</td>
-                  <td className="px-3 py-2 border-t border-black/5 text-xs">{c.specific_ingredients}</td>
-                  <td className="px-3 py-2 border-t border-black/5 text-xs">{c.color || '—'}</td>
-                  <td className="px-3 py-2 border-t border-black/5 text-xs">{c.fragrance || '—'}</td>
-                  <td className="px-3 py-2 border-t border-black/5 text-xs">{c.size}</td>
-                  <td className="px-3 py-2 border-t border-black/5 text-xs">{c.packaging_type}</td>
-                  <td className="px-3 py-2 border-t border-black/5 text-xs text-right">{fmt(c.per_kg_rate)}</td>
-                  <td className="px-3 py-2 border-t border-black/5 text-xs text-right bg-amber-50/40 font-medium">{fmtCalc(cv.rawPerUnit)}</td>
-                  <td className="px-3 py-2 border-t border-black/5 text-xs text-right">{fmt(c.manufacturing_cost)}</td>
-                  <td className="px-3 py-2 border-t border-black/5 text-xs text-right bg-amber-50/40 font-medium">{fmtCalc(cv.estUnit)}</td>
-                  <td className="px-3 py-2 border-t border-black/5 text-xs text-right">{fmt(c.tentative_packaging_cost)}</td>
-                  <td className="px-3 py-2 border-t border-black/5 text-xs text-right">{fmt(c.label_cost)}</td>
-                  <td className="px-3 py-2 border-t border-black/5 text-xs text-right">{fmt(c.tentative_monocarton_cost)}</td>
-                  <td className="px-3 py-2 border-t border-black/5 text-xs text-right bg-amber-50/40 font-semibold">{fmtCalc(cv.perUnitCost)}</td>
-                  <td className="px-3 py-2 border-t border-black/5 text-xs text-right">{c.moq || '—'}</td>
-                  <td className="px-3 py-2 border-t border-black/5 text-xs text-right bg-amber-50/40 font-semibold">{fmtCalc(cv.totalCost)}</td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
-      </div>
+      <TopScrollTable className="">
+        <div className="border border-black/15 min-w-[1100px]">
+          <table className="w-full text-sm">
+            <thead>
+              <tr>
+                <th colSpan={TOTAL_COLS} className="bg-mustard text-black font-bold text-center py-3 text-xl">
+                  SKINOVATION SCIENCES
+                </th>
+              </tr>
+              <tr>
+                <th colSpan={TOTAL_COLS} className="bg-mustard-50 text-center py-2 font-semibold border-b border-black/10">
+                  Client Costing
+                </th>
+              </tr>
+              <tr>
+                <td colSpan={TOTAL_COLS} className="px-4 py-3 border-b border-black/10">
+                  <div className="grid grid-cols-[180px_1fr] gap-y-1 text-sm">
+                    <div className="font-medium">Date</div><div>{today}</div>
+                    <div className="font-medium">Client Name</div><div>{client?.name || ''}</div>
+                    <div className="font-medium">Phone</div><div>{client?.phone_no || ''}</div>
+                    <div className="font-medium">Point of Contact</div><div>{client?.poc_name || ''}</div>
+                  </div>
+                </td>
+              </tr>
+              <tr className="bg-mustard text-black text-xs">
+                <th scope="col" className="text-left px-3 py-2 whitespace-nowrap">Body Part</th>
+                <th scope="col" className="text-left px-3 py-2 whitespace-nowrap">Product Type</th>
+                <th scope="col" className="text-left px-3 py-2 whitespace-nowrap">Sub Product Type</th>
+                <th scope="col" className="text-left px-3 py-2 whitespace-nowrap">Key Benefits</th>
+                <th scope="col" className="text-left px-3 py-2 whitespace-nowrap">Specific Ingredients</th>
+                <th scope="col" className="text-left px-3 py-2 whitespace-nowrap">Color</th>
+                <th scope="col" className="text-left px-3 py-2 whitespace-nowrap">Fragrance</th>
+                <th scope="col" className="text-left px-3 py-2 whitespace-nowrap">Size</th>
+                <th scope="col" className="text-left px-3 py-2 whitespace-nowrap">Packaging</th>
+                <th scope="col" className="text-right px-3 py-2 whitespace-nowrap">RM Cost (per kg)</th>
+                <th scope="col" className="text-right px-3 py-2 whitespace-nowrap">RM Cost (per unit)</th>
+                <th scope="col" className="text-right px-3 py-2 whitespace-nowrap">Manufacturing Cost</th>
+                <th scope="col" className="text-right px-3 py-2 whitespace-nowrap">Estimated Unit Cost</th>
+                <th scope="col" className="text-right px-3 py-2 whitespace-nowrap">Tentative Packaging Cost <span className="text-amber-400 font-semibold" aria-label="tentative">~</span></th>
+                <th scope="col" className="text-right px-3 py-2 whitespace-nowrap">Label Cost <span className="text-amber-400 font-semibold" aria-label="tentative">~</span></th>
+                <th scope="col" className="text-right px-3 py-2 whitespace-nowrap">Tentative Monocarton Cost <span className="text-amber-400 font-semibold" aria-label="tentative">~</span></th>
+                <th scope="col" className="text-right px-3 py-2 whitespace-nowrap">Per Unit Cost <span className="text-amber-400 font-semibold" aria-label="tentative">~</span></th>
+                <th scope="col" className="text-right px-3 py-2 whitespace-nowrap">MOQ</th>
+                <th scope="col" className="text-right px-3 py-2 whitespace-nowrap">Total Cost <span className="text-amber-400 font-semibold" aria-label="tentative">~</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {proposal.items.map((it, i) => {
+                const c = it.catalog_data as Record<string, any>
+                const kb = [c.kb_tag1, c.kb_tag2, c.kb_tag3].filter(Boolean).join(', ')
+                const cv = computedCosts(c as Record<string, unknown>)
+                return (
+                  <tr key={it.id} className={i % 2 === 1 ? 'bg-black/[0.02]' : ''}>
+                    <td className="px-3 py-2 border-t border-black/5 text-xs">{c.body_part}</td>
+                    <td className="px-3 py-2 border-t border-black/5 text-xs">{c.product_type}</td>
+                    <td className="px-3 py-2 border-t border-black/5 text-xs">{c.sub_product_type}</td>
+                    <td className="px-3 py-2 border-t border-black/5 text-xs">{kb}</td>
+                    <td className="px-3 py-2 border-t border-black/5 text-xs">{c.specific_ingredients}</td>
+                    <td className="px-3 py-2 border-t border-black/5 text-xs">{c.color || '—'}</td>
+                    <td className="px-3 py-2 border-t border-black/5 text-xs">{c.fragrance || '—'}</td>
+                    <td className="px-3 py-2 border-t border-black/5 text-xs">{c.size}</td>
+                    <td className="px-3 py-2 border-t border-black/5 text-xs">{c.packaging_type}</td>
+                    <td className="px-3 py-2 border-t border-black/5 text-xs text-right">{fmt(c.per_kg_rate)}</td>
+                    <td className="px-3 py-2 border-t border-black/5 text-xs text-right bg-amber-50/40 font-medium">{fmtCalc(cv.rawPerUnit)}</td>
+                    <td className="px-3 py-2 border-t border-black/5 text-xs text-right">{fmt(c.manufacturing_cost)}</td>
+                    <td className="px-3 py-2 border-t border-black/5 text-xs text-right bg-amber-50/40 font-medium">{fmtCalc(cv.estUnit)}</td>
+                    <td className="px-3 py-2 border-t border-black/5 text-xs text-right">{fmt(c.tentative_packaging_cost)}</td>
+                    <td className="px-3 py-2 border-t border-black/5 text-xs text-right">{fmt(c.label_cost)}</td>
+                    <td className="px-3 py-2 border-t border-black/5 text-xs text-right">{fmt(c.tentative_monocarton_cost)}</td>
+                    <td className="px-3 py-2 border-t border-black/5 text-xs text-right bg-amber-50/40 font-semibold">{fmtCalc(cv.perUnitCost)}</td>
+                    <td className="px-3 py-2 border-t border-black/5 text-xs text-right">{c.moq || '—'}</td>
+                    <td className="px-3 py-2 border-t border-black/5 text-xs text-right bg-amber-50/40 font-semibold">{fmtCalc(cv.totalCost)}</td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      </TopScrollTable>
       <p className="mt-2 text-xs text-black/50 italic">
         <span className="text-amber-600 font-semibold not-italic">~</span> Tentative figures
       </p>

@@ -1,3 +1,4 @@
+import TopScrollTable from '@/components/TopScrollTable'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { catalogService, proposalService } from '@/services'
@@ -498,7 +499,7 @@ export default function   CatalogSuggestions({
         )}
 
         {/* ---- Results table ---- */}
-        <div className="overflow-x-auto">
+        <TopScrollTable className="">
           <table className="w-full text-sm border-collapse">
             <thead>
               <tr>
@@ -581,7 +582,7 @@ export default function   CatalogSuggestions({
               })}
             </tbody>
           </table>
-        </div>
+        </TopScrollTable>
 
         <div className="px-4 py-2 border-t border-black/10 dark:border-white/10 text-xs text-black/60 dark:text-slate-300 flex items-center justify-between">
           <span>
@@ -612,7 +613,7 @@ export default function   CatalogSuggestions({
           </span>
         </div>
 
-        <div className="overflow-x-auto">
+        <TopScrollTable className="">
           <table className="w-full text-sm border-collapse">
             <thead>
               <tr>
@@ -681,7 +682,7 @@ export default function   CatalogSuggestions({
               })}
             </tbody>
           </table>
-        </div>
+        </TopScrollTable>
       </section>
     </>
   )

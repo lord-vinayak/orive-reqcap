@@ -1,3 +1,4 @@
+import TopScrollTable from '@/components/TopScrollTable'
 import { useEffect, useRef, useState, useCallback } from 'react'
 import { Link } from 'react-router-dom'
 import Layout from '@/components/Layout'
@@ -404,7 +405,7 @@ export default function TaskTracker() {
             <p className="text-xs mt-1">Create a standalone task or assign stages from a project.</p>
           </div>
         ) : (
-          <div className="overflow-x-auto rounded-xl border border-black/10 dark:border-white/10">
+          <TopScrollTable className="rounded-xl border border-black/10 dark:border-white/10">
             <table className="w-full text-sm" aria-label="Task tracker">
               <thead>
                 <tr className="bg-black/3 dark:bg-white/3 text-left">
@@ -572,7 +573,7 @@ export default function TaskTracker() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </TopScrollTable>
         )}
       </div>
 

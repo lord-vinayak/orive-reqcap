@@ -1,3 +1,4 @@
+import TopScrollTable from '@/components/TopScrollTable'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import Layout from '@/components/Layout'
@@ -415,7 +416,7 @@ export default function AdminCatalog() {
               : 'No catalog items yet. Upload an Excel file to get started.'}
           </p>
         ) : (
-          <div className="overflow-x-auto">
+          <TopScrollTable className="">
             <table className="w-full text-sm border-collapse">
               <thead>
                 <tr className="bg-mustard-50 text-black/80 text-xs sticky top-0 z-10">
@@ -459,7 +460,7 @@ export default function AdminCatalog() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </TopScrollTable>
         )}
       </div>
     </Layout>

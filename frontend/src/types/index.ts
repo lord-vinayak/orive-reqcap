@@ -232,7 +232,16 @@ export interface SampleTrackerRecord {
   sample_attempt_count: number | null
   sample_no: string
   sample_approved: string
+  no_of_samples: number | null
+  sample_batch_code: string
+  manufacturer: string
+  formulation_poc: string
+  sample_status: '' | 'pending' | 'shipped' | 'user_testing'
   feedback: string
+  serial: number | null
+  resample_of: string | null
+  file_count: number
+  image_count: number
   created_at: string
   updated_at: string
 }
@@ -243,6 +252,8 @@ export interface SampleTrackerFile {
   drive_file_id: string
   drive_url: string
   filename: string
+  kind: 'file' | 'image'
+  is_local: boolean
   uploaded_by: string | null
   uploaded_by_name: string | null
   uploaded_at: string
