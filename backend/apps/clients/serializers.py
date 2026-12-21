@@ -6,6 +6,7 @@ from .models import Client, EmailLog, ClientFile, ClientNote
 class ClientSerializer(serializers.ModelSerializer):
     poc_name = serializers.CharField(source='poc.name', read_only=True)
     rag = serializers.SerializerMethodField()
+    days_in_status = serializers.IntegerField(source='get_days_in_status', read_only=True)
 
     class Meta:
         model = Client
@@ -14,7 +15,7 @@ class ClientSerializer(serializers.ModelSerializer):
             'gst_details', 'physical_address',
             'no_of_products', 'planned_selling_price_range', 'how_many_units_per_product',
             'poc', 'poc_name',
-            'lead_status', 'lead_sub_status', 'lead_sub_status_changed_at', 'rag',
+            'lead_status', 'lead_sub_status', 'lead_sub_status_changed_at', 'rag', 'days_in_status',
             'created_at', 'updated_at',
         ]
         read_only_fields = ['created_at', 'updated_at', 'lead_sub_status_changed_at']

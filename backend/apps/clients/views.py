@@ -8,6 +8,7 @@ from django.utils import timezone
 import openpyxl
 from django.core.mail import EmailMultiAlternatives
 from django.db.models import Q
+from django.db.models.functions import Coalesce, Lower
 from django.http import HttpResponse
 from rest_framework import viewsets, status
 from rest_framework.decorators import action
@@ -254,7 +255,60 @@ class ClientViewSet(viewsets.ModelViewSet):
         if created_before:
             qs = qs.filter(created_at__date__lte=created_before)
 
+        sort = params.get('sort')
+        if sort == 'name':
+            qs = qs.order_by(Lower('name'), 'phone_no')
+        elif sort == 'delay':
+            # Oldest status change first, i.e. stagnant the longest.
+            qs = qs.order_by(Coalesce('lead_sub_status_changed_at', 'created_at'), 'phone_no')
+
         return qs
+
+    # ------------------------------------------------------------------
+    # GET /api/clients/export/  (same filters and sort as the list, all pages)
+    # ------------------------------------------------------------------
+    @action(detail=False, methods=['get'])
+    def export(self, request):
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        ws.title = 'Clients'
+        ws.append(['Name', 'Company', 'Phone', 'Project Status',
+                   'Lead Status', 'Sub-status', 'Days on status'])
+        statuses = dict(Client.LEAD_STATUS_CHOICES)
+        sub_statuses = dict(Client.LEAD_SUB_STATUS_CHOICES)
+        # Mirrors PROJECT_TO_PIPELINE in frontend/src/constants/clientStatus.ts.
+        project_statuses = {
+            'initial_conversation': 'New Lead', 'proposal': 'Contacted',
+            'costing': 'Prospective', 'sample': 'Prospective', 'lead_closed': 'Lost',
+            **dict.fromkeys(['order', 'production', 'testing', 'filling',
+                             'order_dispatch', 'order_closed'], 'Converted'),
+        }
+        for row in self.get_serializer(self.get_queryset(), many=True).data:
+            ws.append([
+                row['name'], row['company_name'], row['phone_no'],
+                project_statuses.get(row['lead_status'], 'New Lead'),
+                statuses.get(row['lead_status'], row['lead_status']),
+                sub_statuses.get(row['lead_sub_status'], row['lead_sub_status']),
+                row['days_in_status'],
+            ])
+            # Keep text as text, so a value starting with "=" is never run as a formula.
+            for cell in ws[ws.max_row]:
+                if isinstance(cell.value, str):
+                    cell.data_type = 's'
+        for cell in ws[1]:
+            cell.font = openpyxl.styles.Font(bold=True)
+        for index, width in enumerate([24, 26, 16, 18, 22, 26, 16], start=1):
+            ws.column_dimensions[openpyxl.utils.get_column_letter(index)].width = width
+        ws.freeze_panes = 'A2'
+
+        buffer = io.BytesIO()
+        wb.save(buffer)
+        response = HttpResponse(
+            buffer.getvalue(),
+            content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        )
+        response['Content-Disposition'] = 'attachment; filename="clients.xlsx"'
+        return response
 
     # ------------------------------------------------------------------
     # GET /api/clients/upload-template/

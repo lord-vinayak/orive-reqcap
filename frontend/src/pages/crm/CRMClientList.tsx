@@ -28,6 +28,7 @@ interface Client {
   lead_sub_status: string
   poc: string | null
   rag?: RagStatus
+  days_in_status: number | null
 }
 
 interface PaginatedClients {
@@ -42,6 +43,7 @@ export default function CRMClientList() {
   const statusFilterId = useId()
   const subStatusFilterId = useId()
   const pocFilterId = useId()
+  const sortId = useId()
   const [clients, setClients] = useState<Client[]>([])
   const [count, setCount] = useState(0)
   const [page, setPage] = useState(1)
@@ -50,9 +52,11 @@ export default function CRMClientList() {
   const [statusFilter, setStatusFilter] = useState('')
   const [subStatusFilter, setSubStatusFilter] = useState('')
   const [pocFilter, setPocFilter] = useState('')
+  const [sort, setSort] = useState('')
   const [users, setUsers] = useState<User[]>([])
   const [error, setError] = useState('')
   const [statusMessage, setStatusMessage] = useState('')
+  const [exporting, setExporting] = useState(false)
 
   useEffect(() => {
     userService.list().then((res) => {
@@ -60,17 +64,42 @@ export default function CRMClientList() {
     })
   }, [])
 
-  const fetchClients = (p = 1, overrides: { q?: string; status?: string; subStatus?: string; poc?: string } = {}) => {
+  const handleExport = async () => {
+    setExporting(true)
+    const params: Record<string, string> = {}
+    if (search.trim()) params.q = search.trim()
+    if (statusFilter) params.lead_status = statusFilter
+    if (subStatusFilter) params.lead_sub_status = subStatusFilter
+    if (pocFilter) params.poc = pocFilter
+    if (sort) params.sort = sort
+    try {
+      const res = await api.get('/clients/export/', { params, responseType: 'blob' })
+      const url = URL.createObjectURL(res.data as Blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = 'clients.xlsx'
+      a.click()
+      URL.revokeObjectURL(url)
+    } catch {
+      alert('Failed to export the clients.')
+    } finally {
+      setExporting(false)
+    }
+  }
+
+  const fetchClients = (p = 1, overrides: { q?: string; status?: string; subStatus?: string; poc?: string; sort?: string } = {}) => {
     const q = overrides.q ?? search
     const status = overrides.status ?? statusFilter
     const subStatus = overrides.subStatus ?? subStatusFilter
     const poc = overrides.poc ?? pocFilter
+    const order = overrides.sort ?? sort
     setLoading(true)
     const params: Record<string, string | number> = { page: p, page_size: PAGE_SIZE }
     if (q.trim()) params.q = q.trim()
     if (status) params.lead_status = status
     if (subStatus) params.lead_sub_status = subStatus
     if (poc) params.poc = poc
+    if (order) params.sort = order
     api.get<PaginatedClients>('/clients/', { params })
       .then((r) => {
         setClients(r.data.results)
@@ -175,6 +204,22 @@ export default function CRMClientList() {
               {users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
             </select>
           </div>
+          <div>
+            <label htmlFor={sortId} className="block text-xs text-black/60 dark:text-slate-400 mb-1">Sort by</label>
+            <select
+              id={sortId}
+              value={sort}
+              onChange={(e) => { const v = e.target.value; setSort(v); setPage(1); fetchClients(1, { sort: v }) }}
+              className="border border-black/20 dark:border-white/20 rounded px-3 py-2 text-sm bg-white dark:bg-slate-800 text-black dark:text-white focus:outline-none focus:ring-2 focus:ring-mustard"
+            >
+              <option value="">Recently updated</option>
+              <option value="name">Name</option>
+              <option value="delay">Delay</option>
+            </select>
+          </div>
+          <button type="button" onClick={handleExport} disabled={exporting} className="btn-primary text-sm px-3 py-2 disabled:opacity-50">
+            {exporting ? 'Exporting…' : 'Export to Excel'}
+          </button>
           {isFiltered && (
             <button type="button" onClick={resetFilters} className="btn-secondary text-sm px-3 py-2">Reset</button>
           )}
@@ -227,8 +272,13 @@ export default function CRMClientList() {
                       <LeadStatusBadge
                         client={c}
                         hideRag
-                        onUpdated={(patch) => setClients((prev) => prev.map((x) => x.phone_no === c.phone_no ? { ...x, ...patch } : x))}
+                        onUpdated={(patch) => setClients((prev) => prev.map((x) => x.phone_no === c.phone_no ? { ...x, ...patch, days_in_status: 0 } : x))}
                       />
+                      {c.days_in_status != null && (
+                        <span className="ml-2 text-xs text-black/60 dark:text-slate-400 whitespace-nowrap">
+                          {c.days_in_status} {c.days_in_status === 1 ? 'day' : 'days'}
+                        </span>
+                      )}
                       {c.rag && c.rag !== 'green' && (
                         <span className="sr-only">, {RAG_LABEL[c.rag]}</span>
                       )}
