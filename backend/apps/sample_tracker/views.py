@@ -112,6 +112,54 @@ class SampleTrackerRecordViewSet(viewsets.ModelViewSet):
         return Response(options)
 
     # ------------------------------------------------------------------
+    # GET /api/sample-tracker/export/  (same search as the list, all pages)
+    # ------------------------------------------------------------------
+    @action(detail=False, methods=['get'])
+    def export(self, request):
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        ws.title = 'Sample Tracker'
+        ws.append([
+            'Sr No.', 'Date', 'Client Name', 'Product Type', 'Product Details',
+            'Sample Version No.', 'No of Samples', 'Sample Batch Code', 'Sample Approved',
+            'Sample Status', 'Manufacturer', 'Formulation POC', 'User Feedback', 'Files', 'Image',
+        ])
+        statuses = dict(SampleTrackerRecord._meta.get_field('sample_status').choices)
+        records = list(self.get_queryset().prefetch_related('files'))
+        for record, row in zip(records, self.get_serializer(records, many=True).data):
+            files = record.files.all()
+            ws.append([
+                row['serial'], record.date, record.client_name, record.product_type,
+                record.product_details, record.sample_attempt_count, record.no_of_samples,
+                record.sample_batch_code, record.sample_approved,
+                statuses.get(record.sample_status, record.sample_status),
+                record.manufacturer, record.formulation_poc, record.feedback,
+                ', '.join(f.filename for f in files if f.kind == 'file'),
+                ', '.join(f.filename for f in files if f.kind == 'image'),
+            ])
+            for cell in ws[ws.max_row]:
+                # Keep text as text, so a value starting with "=" is never run as a formula.
+                if isinstance(cell.value, str):
+                    cell.data_type = 's'
+                cell.alignment = openpyxl.styles.Alignment(vertical='top', wrap_text=True)
+            ws.cell(row=ws.max_row, column=2).number_format = 'DD-MM-YYYY'
+        for cell in ws[1]:
+            cell.font = openpyxl.styles.Font(bold=True)
+        widths = [8, 12, 22, 18, 40, 18, 14, 18, 16, 14, 24, 20, 30, 30, 30]
+        for index, width in enumerate(widths, start=1):
+            ws.column_dimensions[openpyxl.utils.get_column_letter(index)].width = width
+        ws.freeze_panes = 'A2'
+
+        buf = io.BytesIO()
+        wb.save(buf)
+        response = HttpResponse(
+            buf.getvalue(),
+            content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        )
+        response['Content-Disposition'] = 'attachment; filename="sample_tracker.xlsx"'
+        return response
+
+    # ------------------------------------------------------------------
     # GET /api/sample-tracker/upload-template/
     # ------------------------------------------------------------------
     @action(detail=False, methods=['get'], url_path='upload-template')

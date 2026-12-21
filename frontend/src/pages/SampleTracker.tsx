@@ -303,6 +303,7 @@ export default function SampleTracker() {
   const [addPending, setAddPending] = useState<Pending>(NO_PENDING)
   const [editPending, setEditPending] = useState<Pending>(NO_PENDING)
   const [saving, setSaving] = useState(false)
+  const [exporting, setExporting] = useState(false)
   const [manufacturers, setManufacturers] = useState<string[]>([])
 
   const [formulationPocs, setFormulationPocs] = useState<string[]>([])
@@ -357,6 +358,18 @@ export default function SampleTracker() {
     e.preventDefault()
     setPage(1)
     fetchRows(search.trim(), 1)
+  }
+
+  const handleExport = async () => {
+    setError('')
+    setExporting(true)
+    try {
+      await sampleTrackerService.exportExcel(search.trim())
+    } catch {
+      setError('Failed to export the sample tracker.')
+    } finally {
+      setExporting(false)
+    }
   }
 
   const handleAddSave = async () => {
@@ -458,14 +471,19 @@ export default function SampleTracker() {
       <div className="space-y-6">
         <div className="flex items-center justify-between gap-4 flex-wrap">
           <h1 className="text-2xl font-bold text-black dark:text-white">Sample Tracker</h1>
-          <button
-            type="button"
-            onClick={() => { setAdding(true); setAddDraft(BLANK_DRAFT); setAddPending(NO_PENDING) }}
-            className="btn-primary text-sm"
-            disabled={adding}
-          >
-            + Add Sample
-          </button>
+          <div className="flex gap-2">
+            <button type="button" onClick={handleExport} disabled={exporting} className="btn-primary text-sm disabled:opacity-50">
+              {exporting ? 'Exporting…' : 'Export to Excel'}
+            </button>
+            <button
+              type="button"
+              onClick={() => { setAdding(true); setAddDraft(BLANK_DRAFT); setAddPending(NO_PENDING) }}
+              className="btn-primary text-sm"
+              disabled={adding}
+            >
+              + Add Sample
+            </button>
+          </div>
         </div>
 
         <ImportSection onImported={() => fetchRows()} />
@@ -495,12 +513,12 @@ export default function SampleTracker() {
         {loading ? (
           <div role="status" aria-live="polite" className="text-sm text-black/60 dark:text-slate-400">Loading…</div>
         ) : (
-          <TopScrollTable>
+          <TopScrollTable bodyClassName="max-h-[75vh]">
             <table className="w-full text-sm" aria-label="Sample tracker">
               <thead>
                 <tr className="bg-black/5 dark:bg-white/5 text-left">
                   {headers.map((h) => (
-                    <th key={h} scope="col" className="px-3 py-2 font-semibold text-black dark:text-white whitespace-nowrap">
+                    <th key={h} scope="col" className="sticky top-0 z-[1] bg-[#f2f2f2] dark:bg-slate-800 px-3 py-2 font-semibold text-black dark:text-white whitespace-nowrap">
                       {h}
                       {(h === 'Files' || h === 'Image') && (
                         <>

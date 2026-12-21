@@ -522,6 +522,16 @@ export const sampleTrackerService = {
     })).data
   },
 
+  exportExcel: async (q?: string) => {
+    const res = await api.get('/sample-tracker/export/', { params: q ? { q } : {}, responseType: 'blob' })
+    const url = URL.createObjectURL(res.data as Blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = 'sample_tracker.xlsx'
+    a.click()
+    URL.revokeObjectURL(url)
+  },
+
   downloadTemplate: () =>
     api.get('/sample-tracker/upload-template/', { responseType: 'blob' }).then((r) => {
       const url = URL.createObjectURL(new Blob([r.data]))
