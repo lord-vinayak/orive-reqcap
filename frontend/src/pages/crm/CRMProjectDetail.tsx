@@ -18,6 +18,7 @@ import { useTaskSocket } from '@/hooks/useTaskSocket'
 import { LeadStatusBadge } from '@/components/LeadStatusBadge'
 import { SendEmailModal } from '@/components/crm/SendEmailModal'
 import { SampleProductPicker } from '@/components/crm/SampleProductPicker'
+import { ProjectTimeline } from '@/components/crm/ProjectTimeline'
 import { EmailHistoryPanel } from '@/components/crm/EmailHistoryPanel'
 import { getPipelineLeadStatus, PIPELINE_LEAD_STATUS_LABEL } from '@/constants/clientStatus'
 import type { LeadStatus } from '@/constants/clientStatus'
@@ -55,6 +56,7 @@ export default function CRMProjectDetail() {
   const [error, setError] = useState('')
   const [activePhase, setActivePhase] = useState<'sample' | 'order'>('sample')
   const [activeStageKey, setActiveStageKey] = useState<string | null>(null)
+  const [showTimeline, setShowTimeline] = useState(false)
   const [notesView, setNotesView] = useState<'stage' | 'all'>('stage')
   const [filesView, setFilesView] = useState<'stage' | 'all'>('stage')
   const [vendorPanelOpen, setVendorPanelOpen] = useState(false)
@@ -484,11 +486,11 @@ export default function CRMProjectDetail() {
                 key={phase}
                 id={`phase-tab-${phase}`}
                 role="tab"
-                aria-selected={activePhase === phase}
+                aria-selected={!showTimeline && activePhase === phase}
                 aria-controls={`phase-panel-${phase}`}
-                onClick={() => setActivePhase(phase)}
+                onClick={() => { setShowTimeline(false); setActivePhase(phase) }}
                 className={`px-5 py-2.5 text-sm font-medium border-b-2 -mb-px transition-colors focus-visible:ring-2 focus-visible:ring-mustard ${
-                  activePhase === phase
+                  !showTimeline && activePhase === phase
                     ? 'border-mustard text-mustard'
                     : 'border-transparent text-black/60 dark:text-slate-300 hover:text-black dark:hover:text-white hover:border-black/20'
                 }`}
@@ -496,6 +498,19 @@ export default function CRMProjectDetail() {
                 {phase === 'sample' ? 'Sample Phase' : 'Order Phase'}
               </button>
             ))}
+            <button
+              role="tab"
+              aria-selected={showTimeline}
+              aria-controls={`phase-panel-${activePhase}`}
+              onClick={() => setShowTimeline(true)}
+              className={`px-5 py-2.5 text-sm font-medium border-b-2 -mb-px transition-colors focus-visible:ring-2 focus-visible:ring-mustard ${
+                showTimeline
+                  ? 'border-mustard text-mustard'
+                  : 'border-transparent text-black/60 dark:text-slate-300 hover:text-black dark:hover:text-white hover:border-black/20'
+              }`}
+            >
+              Timeline
+            </button>
           </nav>
         )}
 
@@ -510,7 +525,8 @@ export default function CRMProjectDetail() {
             aria-labelledby={`phase-tab-${activePhase}`}
             tabIndex={0}
           >
-            {stageStatus && activePhase === 'sample' && (
+            {showTimeline && <ProjectTimeline projectId={project.id} />}
+            {!showTimeline && stageStatus && activePhase === 'sample' && (
               <SamplePhaseView
                 stageStatus={stageStatus}
                 projectId={project.id}
@@ -528,7 +544,7 @@ export default function CRMProjectDetail() {
                 files={project.files}
               />
             )}
-            {stageStatus && activePhase === 'order' && (
+            {!showTimeline && stageStatus && activePhase === 'order' && (
               <OrderPhaseView
                 stageStatus={stageStatus}
                 activeStageKey={activeStageKey}

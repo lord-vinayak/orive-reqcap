@@ -31,6 +31,7 @@ from .stage_definitions import (
 )
 from .consumers import broadcast_task_update
 from .task_emails import send_task_assignment_email
+from .timeline import build_timeline
 from apps.sample_tracker.services import (
     add_resample_rows, add_rows_for_project, bookable_products, product_summary, resamplable_rows,
 )
@@ -441,6 +442,10 @@ class CRMProjectViewSet(viewsets.ModelViewSet):
             rows.append({'id': str(product.id), 'product_type': product_type,
                          'product_details': product_details})
         return Response(rows)
+
+    @action(detail=True, methods=['get'])
+    def timeline(self, request, pk=None):
+        return Response(build_timeline(self.get_object()))
 
     # ── Stage completion ──────────────────────────────────────────────────────
 
