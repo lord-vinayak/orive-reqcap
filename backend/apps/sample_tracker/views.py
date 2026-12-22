@@ -122,7 +122,7 @@ class SampleTrackerRecordViewSet(viewsets.ModelViewSet):
         ws.append([
             'Sr No.', 'Date', 'Client Name', 'Product Type', 'Product Details',
             'Sample Version No.', 'No of Samples', 'Sample Batch Code', 'Sample Approved',
-            'Sample Status', 'Manufacturer', 'Formulation POC', 'User Feedback', 'Files', 'Image',
+            'Sample Status', 'Manufacturer', 'Formulation POC', 'User Feedback', 'Formula Sheet (doc)', 'Sample Texture (image)',
         ])
         statuses = dict(SampleTrackerRecord._meta.get_field('sample_status').choices)
         records = list(self.get_queryset().prefetch_related('files'))

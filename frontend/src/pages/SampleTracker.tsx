@@ -184,15 +184,15 @@ function RowEditor({
       </td>
       <td className="px-2 py-2"><textarea aria-label="User feedback" rows={2} className={inputCls} value={draft.feedback ?? ''} onChange={set('feedback')} /></td>
       <td className="px-2 py-2 align-top">
-        <AttachPicker label="Document" existing={fileCount} file={pending.file} disabled={saving}
+        <AttachPicker label="Formula sheet (doc)" existing={fileCount} file={pending.file} disabled={saving}
           onPick={(f) => setPending((p) => ({ ...p, file: f }))} />
       </td>
       <td className="px-2 py-2 align-top">
-        <AttachPicker label="Image" accept="image/*" existing={imageCount} file={pending.image} disabled={saving}
+        <AttachPicker label="Sample texture (image)" accept="image/*" existing={imageCount} file={pending.image} disabled={saving}
           onPick={(f) => setPending((p) => ({ ...p, image: f }))} />
       </td>
       <td className="px-2 py-2 whitespace-nowrap align-top">
-        <button type="button" onClick={onSave} disabled={saving || !canSave} title={canSave ? undefined : 'Attach a document and an image first'} className="text-xs font-semibold text-mustard-700 hover:underline disabled:opacity-50 mr-2">
+        <button type="button" onClick={onSave} disabled={saving || !canSave} title={canSave ? undefined : 'Attach a formula sheet and a sample texture first'} className="text-xs font-semibold text-mustard-700 hover:underline disabled:opacity-50 mr-2">
           {saving ? 'Saving…' : 'Save'}
         </button>
         <button type="button" onClick={onCancel} disabled={saving} className="text-xs text-black/50 dark:text-slate-400 hover:underline">
@@ -375,7 +375,7 @@ export default function SampleTracker() {
   const handleAddSave = async () => {
     setError('')
     if (!addPending.file || !addPending.image) {
-      setError('Attach a document and an image to save this row.')
+      setError('Attach a formula sheet and a sample texture to save this row.')
       return
     }
     setSaving(true)
@@ -423,7 +423,7 @@ export default function SampleTracker() {
     if (!current) return
     setError('')
     if ((current.file_count === 0 && !editPending.file) || (current.image_count === 0 && !editPending.image)) {
-      setError('Attach a document and an image to save this row.')
+      setError('Attach a formula sheet and a sample texture to save this row.')
       return
     }
     setSaving(true)
@@ -463,7 +463,7 @@ export default function SampleTracker() {
   const totalPages = Math.max(1, Math.ceil(count / PAGE_SIZE))
   const headers = [
     'Sr No.', 'Date', 'Client Name', 'Product Type', 'Product Details',
-    'Sample Version No.', 'No of Samples', 'Sample Batch Code', 'Sample Approved', 'Sample Status', 'Manufacturer', 'Formulation POC', 'User Feedback', 'Files', 'Image', 'Actions',
+    'Sample Version No.', 'No of Samples', 'Sample Batch Code', 'Sample Approved', 'Sample Status', 'Manufacturer', 'Formulation POC', 'User Feedback', 'Formula Sheet (doc)', 'Sample Texture (image)', 'Actions',
   ]
 
   return (
@@ -520,7 +520,7 @@ export default function SampleTracker() {
                   {headers.map((h) => (
                     <th key={h} scope="col" className="sticky top-0 z-[1] bg-[#f2f2f2] dark:bg-slate-800 px-3 py-2 font-semibold text-black dark:text-white whitespace-nowrap">
                       {h}
-                      {(h === 'Files' || h === 'Image') && (
+                      {(h === 'Formula Sheet (doc)' || h === 'Sample Texture (image)') && (
                         <>
                           <span aria-hidden="true"> *</span>
                           <span className="sr-only"> (required)</span>
@@ -559,6 +559,7 @@ export default function SampleTracker() {
                         <td className="px-3 py-2 text-black/70 dark:text-slate-300 align-top whitespace-pre-wrap">{r.feedback || '—'}</td>
                         <td className="px-3 py-2 align-top">
                           <DocumentsCell
+                            label="Formula sheet"
                             entityId={r.id}
                             isAdmin={isAdmin}
                             listFiles={(id) => sampleTrackerService.listFiles(id, 'file')}
@@ -570,7 +571,7 @@ export default function SampleTracker() {
                         </td>
                         <td className="px-3 py-2 align-top">
                           <DocumentsCell
-                            label="Images"
+                            label="Sample texture"
                             accept="image/*"
                             entityId={r.id}
                             isAdmin={isAdmin}
