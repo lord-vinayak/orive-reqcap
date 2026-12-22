@@ -1217,8 +1217,13 @@ class ProjectPaymentViewSet(viewsets.ModelViewSet):
         serializer.is_valid(raise_exception=True)
         with transaction.atomic():
             new_payment = serializer.save(created_by=request.user)
-            payable.settlement = new_payment
-            payable.save(update_fields=['settlement'])
+            if new_payment.amount < payable.amount:
+                # Partial payment: keep the entry open for the balance.
+                payable.amount -= new_payment.amount
+                payable.save(update_fields=['amount'])
+            else:
+                payable.settlement = new_payment
+                payable.save(update_fields=['settlement'])
             self._handle_invoice(new_payment, request)
         return Response(
             ProjectPaymentSerializer(new_payment, context={'request': request}).data,
