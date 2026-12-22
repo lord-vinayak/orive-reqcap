@@ -10,10 +10,11 @@ import { ProgressBar } from '@/components/crm/ProgressBar'
 import { StatusBadge } from '@/components/crm/StatusBadge'
 import { LeadStatusBadge } from '@/components/LeadStatusBadge'
 import { PipelineStatusBadge } from '@/components/PipelineStatusBadge'
+import ClientLifecycleStrip from '@/components/crm/ClientLifecycleStrip'
 import ClientFilesSection from '@/components/crm/ClientFilesSection'
 import ClientNotesSection from '@/components/crm/ClientNotesSection'
 import ComposeEmailModal from '@/components/ComposeEmailModal'
-import type { LeadStatus } from '@/constants/clientStatus'
+import { PIPELINE_LEAD_STATUS_COLOR, type LeadStatus } from '@/constants/clientStatus'
 import { useAuthStore } from '@/store/authStore'
 
 interface Client {
@@ -97,6 +98,11 @@ export default function CRMClientDetail() {
     )
   }
 
+  // Clients with several projects get one pill per project, numbered P1, P2… oldest first.
+  const byAge = [...crmProjects].sort((a, b) => a.created_at.localeCompare(b.created_at))
+  const projectTag = (id: string) => `P${byAge.findIndex((p) => p.id === id) + 1}`
+  const multiProject = byAge.length > 1
+
   return (
     <Layout title={client.name}>
       <div className="space-y-8">
@@ -104,8 +110,19 @@ export default function CRMClientDetail() {
         <div className="flex items-start justify-between gap-4 flex-wrap">
           <div>
             <h1 className="text-2xl font-bold text-black dark:text-white">{client.name}</h1>
-            <div className="mt-1 flex items-center gap-2">
-              <PipelineStatusBadge leadStatus={client.lead_status} />
+            <div className="mt-1 flex items-center gap-2 flex-wrap">
+              {multiProject ? byAge.map((p) => (
+                <Link
+                  key={p.id}
+                  to={`/crm/projects/${p.id}`}
+                  title={p.project_no}
+                  className={`inline-flex items-center px-2 py-0.5 rounded-full border text-xs font-medium capitalize hover:opacity-80 focus-visible:ring-2 focus-visible:ring-mustard ${PIPELINE_LEAD_STATUS_COLOR.new_lead}`}
+                >
+                  {projectTag(p.id)} · {p.project_stage.replace(/_/g, ' ')}
+                </Link>
+              )) : (
+                <PipelineStatusBadge leadStatus={client.lead_status} />
+              )}
               <LeadStatusBadge
                 client={client}
                 onUpdated={(patch) => setClient((prev) => prev ? { ...prev, ...patch } : prev)}
@@ -156,6 +173,8 @@ export default function CRMClientDetail() {
           </div>
         </div>
 
+        <ClientLifecycleStrip clientPhone={client.phone_no} />
+
         {/* Client details */}
         <section aria-labelledby="client-details-heading">
           <h2 id="client-details-heading" className="text-lg font-semibold text-black dark:text-white mb-3">
@@ -192,8 +211,13 @@ export default function CRMClientDetail() {
                   <Link
                     to={`/crm/projects/${p.id}`}
                     className="flex flex-1 min-w-0 items-center gap-4 p-4 rounded border border-black/10 dark:border-white/10 hover:border-mustard focus-visible:ring-2 focus-visible:ring-mustard transition-colors bg-white dark:bg-slate-800"
-                    aria-label={`Project ${p.project_no}, stage: ${p.project_stage.replace(/_/g, ' ')}, ${p.progress_percentage}% complete`}
+                    aria-label={`${multiProject ? `${projectTag(p.id)}, ` : ''}Project ${p.project_no}, stage: ${p.project_stage.replace(/_/g, ' ')}, ${p.progress_percentage}% complete`}
                   >
+                    {multiProject && (
+                      <span className={`shrink-0 px-2 py-0.5 rounded-full border text-xs font-medium ${PIPELINE_LEAD_STATUS_COLOR.new_lead}`}>
+                        {projectTag(p.id)}
+                      </span>
+                    )}
                     <div className="font-medium text-black dark:text-white w-36 shrink-0">{p.project_no}</div>
                     <div className="text-sm text-black/60 dark:text-slate-300 capitalize w-32 shrink-0">
                       {p.project_stage.replace(/_/g, ' ')}

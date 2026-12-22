@@ -5,6 +5,8 @@ from .models import Client, EmailLog, ClientFile, ClientNote
 
 class ClientSerializer(serializers.ModelSerializer):
     poc_name = serializers.CharField(source='poc.name', read_only=True)
+    sales_poc_name = serializers.SerializerMethodField()
+    formulation_poc_name = serializers.SerializerMethodField()
     rag = serializers.SerializerMethodField()
     days_in_status = serializers.IntegerField(source='get_days_in_status', read_only=True)
 
@@ -14,11 +16,23 @@ class ClientSerializer(serializers.ModelSerializer):
             'phone_no', 'name', 'company_name', 'email', 'city',
             'gst_details', 'physical_address',
             'no_of_products', 'planned_selling_price_range', 'how_many_units_per_product',
-            'poc', 'poc_name',
+            'poc', 'poc_name', 'sales_poc_name', 'formulation_poc_name',
             'lead_status', 'lead_sub_status', 'lead_sub_status_changed_at', 'rag', 'days_in_status',
             'created_at', 'updated_at',
         ]
         read_only_fields = ['created_at', 'updated_at', 'lead_sub_status_changed_at']
+
+    def _latest_project_poc(self, obj, field):
+        # Projects are ordered newest first (CRMProject.Meta).
+        projects = list(obj.crm_projects.all())
+        poc = getattr(projects[0], field) if projects else None
+        return poc.name if poc else ''
+
+    def get_sales_poc_name(self, obj):
+        return self._latest_project_poc(obj, 'sales_poc')
+
+    def get_formulation_poc_name(self, obj):
+        return self._latest_project_poc(obj, 'formulation_poc')
 
     def get_rag(self, obj):
         return obj.get_rag_status()

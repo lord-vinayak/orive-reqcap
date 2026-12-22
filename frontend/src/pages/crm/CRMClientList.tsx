@@ -6,7 +6,7 @@ import { api } from '@/services/api'
 import { userService } from '@/services'
 import type { User } from '@/types'
 import { LeadStatusBadge } from '@/components/LeadStatusBadge'
-import { getPipelineLeadStatus, PIPELINE_LEAD_STATUS_LABEL, LEAD_STATUS_OPTIONS, LEAD_SUB_STATUS_OPTIONS, RAG_LABEL } from '@/constants/clientStatus'
+import { LEAD_STATUS_OPTIONS, LEAD_SUB_STATUS_OPTIONS, RAG_LABEL } from '@/constants/clientStatus'
 import type { LeadStatus, RagStatus } from '@/constants/clientStatus'
 
 const SUB_STATUS_OPTIONS = Object.values(LEAD_SUB_STATUS_OPTIONS).flatMap((opts) => opts ?? [])
@@ -27,6 +27,8 @@ interface Client {
   lead_status: LeadStatus
   lead_sub_status: string
   poc: string | null
+  sales_poc_name: string
+  formulation_poc_name: string
   rag?: RagStatus
   days_in_status: number | null
 }
@@ -243,7 +245,8 @@ export default function CRMClientList() {
                   <th scope="col" className="px-4 py-3 font-semibold text-black dark:text-white">Name</th>
                   <th scope="col" className="px-4 py-3 font-semibold text-black dark:text-white">Company</th>
                   <th scope="col" className="px-4 py-3 font-semibold text-black dark:text-white">Phone</th>
-                  <th scope="col" className="px-4 py-3 font-semibold text-black dark:text-white">Project Status</th>
+                  <th scope="col" className="px-4 py-3 font-semibold text-black dark:text-white">Sales POC</th>
+                  <th scope="col" className="px-4 py-3 font-semibold text-black dark:text-white">Formulation POC</th>
                   <th scope="col" className="px-4 py-3 font-semibold text-black dark:text-white">Lead Status</th>
                   <th scope="col" className="px-4 py-3 font-semibold text-black dark:text-white">Actions</th>
                 </tr>
@@ -265,9 +268,8 @@ export default function CRMClientList() {
                     </td>
                     <td className="px-4 py-3 text-black/70 dark:text-slate-300">{c.company_name || '—'}</td>
                     <td className="px-4 py-3 text-black/70 dark:text-slate-300">{c.phone_no}</td>
-                    <td className="px-4 py-3 text-black/70 dark:text-slate-300">
-                      {PIPELINE_LEAD_STATUS_LABEL[getPipelineLeadStatus(c.lead_status)]}
-                    </td>
+                    <td className="px-4 py-3 text-black/70 dark:text-slate-300">{c.sales_poc_name || '—'}</td>
+                    <td className="px-4 py-3 text-black/70 dark:text-slate-300">{c.formulation_poc_name || '—'}</td>
                     <td className="px-4 py-3">
                       <LeadStatusBadge
                         client={c}

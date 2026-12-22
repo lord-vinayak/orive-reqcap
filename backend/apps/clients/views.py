@@ -7,7 +7,7 @@ from django.utils import timezone
 
 import openpyxl
 from django.core.mail import EmailMultiAlternatives
-from django.db.models import Q
+from django.db.models import Prefetch, Q, Sum
 from django.db.models.functions import Coalesce, Lower
 from django.http import HttpResponse
 from rest_framework import viewsets, status
@@ -19,6 +19,8 @@ from rest_framework.response import Response
 from rest_framework.exceptions import PermissionDenied, NotFound
 
 from apps.users.models import User
+from apps.crm_projects.models import CRMProject, ProjectPayment
+from apps.crm_projects.stage_definitions import ALL_ORDER_STAGE_KEYS, RESAMPLE_LOOP_BASE
 from apps.files.drive_service import upload_file as drive_upload_file, delete_file as drive_delete_file
 from .models import Client, EmailLog, ClientFile, ClientNote
 from .serializers import ClientSerializer, EmailLogSerializer, ClientFileSerializer, ClientNoteSerializer
@@ -147,6 +149,58 @@ def _classify_file(mimetype):
     return 'document'
 
 
+# Client lifecycle thresholds. Placeholders until the team confirms them.
+REGULAR_ORDER_COUNT = 3          # this many orders makes a client "regular"
+BIG_ORDER_AVERAGE = 200000       # average rupees received per order that counts as "big"
+
+
+# 'shipment_delivered' is both a sample stage and an order stage with one shared record, so
+# only stages that belong to the order phase alone show that an order really happened.
+ORDER_ONLY_STAGE_KEYS = set(ALL_ORDER_STAGE_KEYS) - {s['key'] for s in RESAMPLE_LOOP_BASE}
+
+
+def client_lifecycle(client):
+    """Order history summary. An order is a project whose order is booked."""
+    orders = client.crm_projects.filter(order_booked=True).prefetch_related('stage_completions')
+    dates = []
+    for project in orders:
+        order_stages = [
+            s for s in project.stage_completions.all()
+            if s.stage_key in ORDER_ONLY_STAGE_KEYS and s.is_complete
+        ]
+        if not order_stages and not project.order_booking_steps:
+            continue
+        # There is no "order booked on" field, so use the first order-phase stage ticked.
+        ticked = [s.completed_at for s in order_stages if s.completed_at]
+        dates.append(timezone.localdate(min(ticked) if ticked else project.created_at))
+    dates.sort()
+
+    count = len(dates)
+    received = ProjectPayment.objects.filter(
+        project__client=client, direction='received',
+    ).aggregate(total=Sum('amount'))['total'] or 0
+    regular = count >= REGULAR_ORDER_COUNT
+    big = count > 0 and received / count >= BIG_ORDER_AVERAGE
+
+    if count == 0:
+        tag = 'New'
+    elif regular:
+        tag = 'Key client' if big else 'Regular bulk'
+    else:
+        tag = 'Big deal' if big else 'Occasional'
+
+    gap = round((dates[-1] - dates[0]).days / (count - 1)) if regular else None
+    since = (timezone.localdate() - dates[-1]).days if dates else None
+    return {
+        'tag': tag,
+        'orders': count,
+        'received': float(received),
+        'average_gap_days': gap,
+        'days_since_last_order': since,
+        'overdue': bool(gap and since > gap),
+    }
+
+
 class _SafeDict(dict):
     """Lets templates reference optional tokens (e.g. unused product slots) without KeyError."""
     def __missing__(self, key):
@@ -224,7 +278,8 @@ class ClientViewSet(viewsets.ModelViewSet):
     lookup_field = 'phone_no'
 
     def get_queryset(self):
-        qs = Client.objects.select_related('poc').all()
+        projects = CRMProject.objects.select_related('sales_poc', 'formulation_poc').order_by('-created_at')
+        qs = Client.objects.select_related('poc').prefetch_related(Prefetch('crm_projects', queryset=projects))
         params = self.request.query_params
 
         q = params.get('q')
@@ -264,6 +319,10 @@ class ClientViewSet(viewsets.ModelViewSet):
 
         return qs
 
+    @action(detail=True, methods=['get'])
+    def lifecycle(self, request, phone_no=None):
+        return Response(client_lifecycle(self.get_object()))
+
     # ------------------------------------------------------------------
     # GET /api/clients/export/  (same filters and sort as the list, all pages)
     # ------------------------------------------------------------------
@@ -272,21 +331,15 @@ class ClientViewSet(viewsets.ModelViewSet):
         wb = openpyxl.Workbook()
         ws = wb.active
         ws.title = 'Clients'
-        ws.append(['Name', 'Company', 'Phone', 'Project Status',
-                   'Lead Status', 'Sub-status', 'Days on status'])
+        headers = ['Name', 'Company', 'Phone', 'Sales POC', 'Formulation POC',
+                   'Lead Status', 'Sub-status', 'Days on status']
+        ws.append(headers)
         statuses = dict(Client.LEAD_STATUS_CHOICES)
         sub_statuses = dict(Client.LEAD_SUB_STATUS_CHOICES)
-        # Mirrors PROJECT_TO_PIPELINE in frontend/src/constants/clientStatus.ts.
-        project_statuses = {
-            'initial_conversation': 'New Lead', 'proposal': 'Contacted',
-            'costing': 'Prospective', 'sample': 'Prospective', 'lead_closed': 'Lost',
-            **dict.fromkeys(['order', 'production', 'testing', 'filling',
-                             'order_dispatch', 'order_closed'], 'Converted'),
-        }
         for row in self.get_serializer(self.get_queryset(), many=True).data:
             ws.append([
                 row['name'], row['company_name'], row['phone_no'],
-                project_statuses.get(row['lead_status'], 'New Lead'),
+                row['sales_poc_name'], row['formulation_poc_name'],
                 statuses.get(row['lead_status'], row['lead_status']),
                 sub_statuses.get(row['lead_sub_status'], row['lead_sub_status']),
                 row['days_in_status'],
@@ -297,7 +350,7 @@ class ClientViewSet(viewsets.ModelViewSet):
                     cell.data_type = 's'
         for cell in ws[1]:
             cell.font = openpyxl.styles.Font(bold=True)
-        for index, width in enumerate([24, 26, 16, 18, 22, 26, 16], start=1):
+        for index, width in enumerate([24, 26, 16, 22, 22, 22, 26, 16], start=1):
             ws.column_dimensions[openpyxl.utils.get_column_letter(index)].width = width
         ws.freeze_panes = 'A2'
 
