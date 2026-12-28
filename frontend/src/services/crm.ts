@@ -62,11 +62,12 @@ export const crmApi = {
   resampleSamples: (projectId: string) =>
     api.get<ResampleSample[]>(`/crm/projects/${projectId}/resample-samples/`),
 
-  approveSample: (projectId: string, approved: boolean | 'other', reason?: string, sampleIds?: string[]) =>
+  approveSample: (projectId: string, approved: boolean | 'other', reason?: string, sampleIds?: string[], sampleFeedback?: Record<string, string>) =>
     api.post<StageStatusResponse>(`/crm/projects/${projectId}/approve-sample/`, {
       approved,
       ...(reason ? { reason } : {}),
       ...(sampleIds ? { sample_ids: sampleIds } : {}),
+      ...(sampleFeedback ? { sample_feedback: sampleFeedback } : {}),
     }),
 
   editResampleNote: (id: string, reason: string) =>
@@ -113,11 +114,11 @@ export const crmApi = {
     }),
 
   listTasks: () =>
-    api.get<PaginatedResponse<TaskItem>>('/crm/tasks/'),
+    api.get<PaginatedResponse<TaskItem>>('/crm/tasks/', { params: { page_size: 500 } }),
 
   // Standalone tasks
   listStandaloneTasks: () =>
-    api.get<PaginatedResponse<TaskItem>>('/crm/standalone-tasks/'),
+    api.get<PaginatedResponse<TaskItem>>('/crm/standalone-tasks/', { params: { page_size: 500 } }),
 
   createStandaloneTask: (data: StandaloneTaskCreate) =>
     api.post<TaskItem>('/crm/standalone-tasks/', {

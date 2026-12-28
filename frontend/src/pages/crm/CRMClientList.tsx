@@ -1,15 +1,80 @@
 import TopScrollTable from '@/components/TopScrollTable'
-import { useEffect, useState, useId } from 'react'
+import { useEffect, useRef, useState, useId } from 'react'
 import { Link } from 'react-router-dom'
 import Layout from '@/components/Layout'
 import { api } from '@/services/api'
 import { userService } from '@/services'
 import type { User } from '@/types'
 import { LeadStatusBadge } from '@/components/LeadStatusBadge'
-import { LEAD_STATUS_OPTIONS, LEAD_SUB_STATUS_OPTIONS, RAG_LABEL } from '@/constants/clientStatus'
+import { LEAD_STATUS_OPTIONS, LEAD_SUB_STATUS_OPTIONS, LEAD_STATUS_LABEL, RAG_LABEL } from '@/constants/clientStatus'
 import type { LeadStatus, RagStatus } from '@/constants/clientStatus'
 
-const SUB_STATUS_OPTIONS = Object.values(LEAD_SUB_STATUS_OPTIONS).flatMap((opts) => opts ?? [])
+// Sub-statuses grouped under their lead status (some labels repeat, e.g. "Approved").
+const SUB_STATUS_GROUPS = (Object.entries(LEAD_SUB_STATUS_OPTIONS) as [LeadStatus, { value: string; label: string }[]][])
+  .filter(([, opts]) => opts && opts.length > 0)
+
+// Checkbox dropdown: every tick/untick applies the filter straight away.
+function SubStatusFilter({ id, selected, onChange }: { id: string; selected: string[]; onChange: (next: string[]) => void }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const onDown = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false) }
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey) }
+  }, [open])
+
+  const toggle = (value: string) =>
+    onChange(selected.includes(value) ? selected.filter((v) => v !== value) : [...selected, value])
+
+  return (
+    <div className="relative" ref={ref}>
+      <button
+        id={id}
+        type="button"
+        aria-haspopup="true"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className="border border-black/20 dark:border-white/20 rounded px-3 py-2 text-sm bg-white dark:bg-slate-800 text-black dark:text-white focus:outline-none focus:ring-2 focus:ring-mustard min-w-[13rem] text-left flex items-center justify-between gap-2"
+      >
+        <span>{selected.length === 0 ? 'All sub-statuses' : `${selected.length} selected`}</span>
+        <span aria-hidden="true" className="text-xs">▾</span>
+      </button>
+      {open && (
+        <div
+          role="group"
+          aria-label="Sub-status filter"
+          className="absolute z-20 mt-1 w-72 max-h-80 overflow-y-auto rounded border border-black/20 dark:border-white/20 bg-white dark:bg-slate-800 shadow-lg p-2"
+        >
+          {selected.length > 0 && (
+            <button type="button" onClick={() => onChange([])} className="text-xs text-mustard hover:underline mb-1 px-1">
+              Clear selection
+            </button>
+          )}
+          {SUB_STATUS_GROUPS.map(([status, opts]) => (
+            <div key={status} className="mb-2">
+              <div className="text-xs font-semibold text-black/60 dark:text-slate-400 px-1 py-1">{LEAD_STATUS_LABEL[status] ?? status}</div>
+              {opts.map((o) => (
+                <label key={o.value} className="flex items-center gap-2 px-1 py-1 text-sm cursor-pointer rounded hover:bg-black/5 dark:hover:bg-white/5">
+                  <input
+                    type="checkbox"
+                    checked={selected.includes(o.value)}
+                    onChange={() => toggle(o.value)}
+                    className="accent-mustard"
+                  />
+                  <span>{o.label}</span>
+                </label>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
 
 // Subtle row tint by staleness — green stays neutral so only stale rows draw the eye.
 const RAG_ROW_CLASS: Record<RagStatus, string> = {
@@ -31,6 +96,16 @@ interface Client {
   formulation_poc_name: string
   rag?: RagStatus
   days_in_status: number | null
+  created_at: string
+}
+
+// "12 Mar 2026 (45 days)" — days counted from the date the client was created.
+function leadSince(iso: string): string {
+  const d = new Date(iso)
+  if (isNaN(d.getTime())) return '—'
+  const days = Math.max(0, Math.floor((Date.now() - d.getTime()) / 86400000))
+  const date = d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+  return `${date} (${days} ${days === 1 ? 'day' : 'days'})`
 }
 
 interface PaginatedClients {
@@ -52,7 +127,7 @@ export default function CRMClientList() {
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
-  const [subStatusFilter, setSubStatusFilter] = useState('')
+  const [subStatusFilter, setSubStatusFilter] = useState<string[]>([])
   const [pocFilter, setPocFilter] = useState('')
   const [sort, setSort] = useState('')
   const [users, setUsers] = useState<User[]>([])
@@ -71,7 +146,7 @@ export default function CRMClientList() {
     const params: Record<string, string> = {}
     if (search.trim()) params.q = search.trim()
     if (statusFilter) params.lead_status = statusFilter
-    if (subStatusFilter) params.lead_sub_status = subStatusFilter
+    if (subStatusFilter.length) params.lead_sub_status = subStatusFilter.join(',')
     if (pocFilter) params.poc = pocFilter
     if (sort) params.sort = sort
     try {
@@ -89,7 +164,7 @@ export default function CRMClientList() {
     }
   }
 
-  const fetchClients = (p = 1, overrides: { q?: string; status?: string; subStatus?: string; poc?: string; sort?: string } = {}) => {
+  const fetchClients = (p = 1, overrides: { q?: string; status?: string; subStatus?: string[]; poc?: string; sort?: string } = {}) => {
     const q = overrides.q ?? search
     const status = overrides.status ?? statusFilter
     const subStatus = overrides.subStatus ?? subStatusFilter
@@ -99,14 +174,14 @@ export default function CRMClientList() {
     const params: Record<string, string | number> = { page: p, page_size: PAGE_SIZE }
     if (q.trim()) params.q = q.trim()
     if (status) params.lead_status = status
-    if (subStatus) params.lead_sub_status = subStatus
+    if (subStatus.length) params.lead_sub_status = subStatus.join(',')
     if (poc) params.poc = poc
     if (order) params.sort = order
     api.get<PaginatedClients>('/clients/', { params })
       .then((r) => {
         setClients(r.data.results)
         setCount(r.data.count)
-        if (q.trim() || status || subStatus || poc) {
+        if (q.trim() || status || subStatus.length || poc) {
           const found = r.data.count
           setStatusMessage(found > 0 ? `${found} client${found !== 1 ? 's' : ''} found.` : 'No clients found.')
           setTimeout(() => setStatusMessage(''), 3000)
@@ -124,11 +199,11 @@ export default function CRMClientList() {
     fetchClients(1)
   }
 
-  const isFiltered = !!(search || statusFilter || subStatusFilter || pocFilter)
+  const isFiltered = !!(search || statusFilter || subStatusFilter.length || pocFilter)
   const resetFilters = () => {
-    setSearch(''); setStatusFilter(''); setSubStatusFilter(''); setPocFilter('')
+    setSearch(''); setStatusFilter(''); setSubStatusFilter([]); setPocFilter('')
     setPage(1)
-    fetchClients(1, { q: '', status: '', subStatus: '', poc: '' })
+    fetchClients(1, { q: '', status: '', subStatus: [], poc: '' })
   }
 
   return (
@@ -175,7 +250,7 @@ export default function CRMClientList() {
             <select
               id={statusFilterId}
               value={statusFilter}
-              onChange={(e) => { const v = e.target.value; setStatusFilter(v); setSubStatusFilter(''); setPage(1); fetchClients(1, { status: v, subStatus: '' }) }}
+              onChange={(e) => { const v = e.target.value; setStatusFilter(v); setSubStatusFilter([]); setPage(1); fetchClients(1, { status: v, subStatus: [] }) }}
               className="border border-black/20 dark:border-white/20 rounded px-3 py-2 text-sm bg-white dark:bg-slate-800 text-black dark:text-white focus:outline-none focus:ring-2 focus:ring-mustard"
             >
               <option value="">All statuses</option>
@@ -184,15 +259,11 @@ export default function CRMClientList() {
           </div>
           <div>
             <label htmlFor={subStatusFilterId} className="block text-xs text-black/60 dark:text-slate-400 mb-1">Sub-status</label>
-            <select
+            <SubStatusFilter
               id={subStatusFilterId}
-              value={subStatusFilter}
-              onChange={(e) => { const v = e.target.value; setSubStatusFilter(v); setPage(1); fetchClients(1, { subStatus: v }) }}
-              className="border border-black/20 dark:border-white/20 rounded px-3 py-2 text-sm bg-white dark:bg-slate-800 text-black dark:text-white focus:outline-none focus:ring-2 focus:ring-mustard"
-            >
-              <option value="">All sub-statuses</option>
-              {SUB_STATUS_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-            </select>
+              selected={subStatusFilter}
+              onChange={(next) => { setSubStatusFilter(next); setPage(1); fetchClients(1, { subStatus: next }) }}
+            />
           </div>
           <div>
             <label htmlFor={pocFilterId} className="block text-xs text-black/60 dark:text-slate-400 mb-1">POC</label>
@@ -244,7 +315,7 @@ export default function CRMClientList() {
                 <tr className="bg-black/5 dark:bg-white/5 text-left">
                   <th scope="col" className="px-4 py-3 font-semibold text-black dark:text-white">Name</th>
                   <th scope="col" className="px-4 py-3 font-semibold text-black dark:text-white">Company</th>
-                  <th scope="col" className="px-4 py-3 font-semibold text-black dark:text-white">Phone</th>
+                  <th scope="col" className="px-4 py-3 font-semibold text-black dark:text-white">Lead Since</th>
                   <th scope="col" className="px-4 py-3 font-semibold text-black dark:text-white">Sales POC</th>
                   <th scope="col" className="px-4 py-3 font-semibold text-black dark:text-white">Formulation POC</th>
                   <th scope="col" className="px-4 py-3 font-semibold text-black dark:text-white">Lead Status</th>
@@ -267,7 +338,7 @@ export default function CRMClientList() {
                       </Link>
                     </td>
                     <td className="px-4 py-3 text-black/70 dark:text-slate-300">{c.company_name || '—'}</td>
-                    <td className="px-4 py-3 text-black/70 dark:text-slate-300">{c.phone_no}</td>
+                    <td className="px-4 py-3 text-black/70 dark:text-slate-300">{leadSince(c.created_at)}</td>
                     <td className="px-4 py-3 text-black/70 dark:text-slate-300">{c.sales_poc_name || '—'}</td>
                     <td className="px-4 py-3 text-black/70 dark:text-slate-300">{c.formulation_poc_name || '—'}</td>
                     <td className="px-4 py-3">

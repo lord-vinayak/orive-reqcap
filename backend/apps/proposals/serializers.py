@@ -1,6 +1,7 @@
 from rest_framework import serializers
 from .models import Proposal, ProposalItem, SentEmail
 from apps.catalog.serializers import CatalogItemSerializer
+from .product_fill import product_fill
 
 
 CATALOG_FIELDS = [
@@ -40,6 +41,12 @@ class ProposalItemSerializer(serializers.ModelSerializer):
         base = CatalogItemSerializer(obj.catalog_item).data if obj.catalog_item else {}
         # Snapshot wins over catalog defaults.
         merged = {**base}
+        # Product-sheet columns the costing row has no value for come from the
+        # matching requirement product row (snapshot edits still win below).
+        current = {**merged, **{k: v for k, v in (obj.snapshot or {}).items() if v not in (None, '')}}
+        for k, v in product_fill(obj, current).items():
+            if current.get(k) in (None, ''):
+                merged[k] = v
         for k, v in (obj.snapshot or {}).items():
             if v is not None:
                 merged[k] = v

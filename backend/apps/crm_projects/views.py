@@ -477,7 +477,7 @@ class CRMProjectViewSet(viewsets.ModelViewSet):
         update_fields = ['is_complete', 'completed_at', 'completed_by']
         
         if is_complete:
-            sc.task_status = 'closed'
+            sc.task_status = 'marked_done'
             sc.actual_closure_date = timezone.now().date()
             update_fields.extend(['task_status', 'actual_closure_date'])
 
@@ -527,7 +527,7 @@ class CRMProjectViewSet(viewsets.ModelViewSet):
             is_complete=True,
             completed_at=now,
             completed_by=request.user,
-            task_status='closed',
+            task_status='marked_done',
             actual_closure_date=now.date()
         )
 
@@ -599,7 +599,7 @@ class CRMProjectViewSet(viewsets.ModelViewSet):
             sc.is_complete = True
             sc.completed_at = timezone.now()
             sc.completed_by = request.user
-            sc.task_status = 'closed'
+            sc.task_status = 'marked_done'
             sc.actual_closure_date = timezone.now().date()
             sc.save(update_fields=['is_complete', 'completed_at', 'completed_by', 'task_status', 'actual_closure_date'])
             project.project_stage = approval_key
@@ -647,7 +647,10 @@ class CRMProjectViewSet(viewsets.ModelViewSet):
                 defaults={'reason': reason, 'author': request.user},
             )
 
-            add_resample_rows(project, request.user, {str(i) for i in sample_ids}, reason)
+            sample_feedback = request.data.get('sample_feedback')
+            if not isinstance(sample_feedback, dict):
+                sample_feedback = {}
+            add_resample_rows(project, request.user, {str(i) for i in sample_ids}, reason, sample_feedback)
 
             # Auto-post a tagged ProjectNote for the audit trail
             ProjectNote.objects.create(
@@ -815,7 +818,7 @@ class CRMProjectViewSet(viewsets.ModelViewSet):
         stage_key = request.data.get('stage_key', '').strip()
         new_status = request.data.get('task_status', '').strip()
 
-        valid_statuses = ['not_started', 'wip', 'pending', 'closed']
+        valid_statuses = ['not_started', 'wip', 'pending', 'marked_done', 'closed']
         if not stage_key:
             return Response({'detail': 'stage_key is required.'}, status=400)
         if new_status not in valid_statuses:

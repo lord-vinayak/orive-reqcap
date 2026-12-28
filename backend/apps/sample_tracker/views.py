@@ -66,6 +66,19 @@ class SampleTrackerRecordViewSet(viewsets.ModelViewSet):
                 Q(client_name__icontains=q) | Q(product_type__icontains=q) |
                 Q(sample_no__icontains=q) | Q(product_details__icontains=q)
             )
+        # Exact-match filters (the export uses this queryset too, so it follows them).
+        params = self.request.query_params
+        for field in ('formulation_poc', 'sample_status', 'sample_approved'):
+            value = params.get(field)
+            if value:
+                qs = qs.filter(**{f'{field}__iexact': value})
+        for param, lookup in (('date_from', 'date__gte'), ('date_to', 'date__lte')):
+            raw = params.get(param)
+            if raw:
+                try:
+                    qs = qs.filter(**{lookup: datetime.strptime(raw, '%Y-%m-%d').date()})
+                except ValueError:
+                    pass
         return qs
 
     def perform_create(self, serializer):

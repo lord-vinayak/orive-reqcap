@@ -156,6 +156,8 @@ export default function RequirementForm() {
 
   // Tracks the JSON stringified state of a row when it was successfully added to costing.
   const [costedRowSnapshots, setCostedRowSnapshots] = useState<Record<string, string>>({});
+  // Rows the user tried to add to costing; the table lists what each is still missing.
+  const [costingAttemptedRows, setCostingAttemptedRows] = useState<Record<string, boolean>>({});
 
   // Bumped after each Save so NotesSection refetches and surfaces auto-mirror notes.
   const [notesRefreshKey, setNotesRefreshKey] = useState(0);
@@ -572,9 +574,10 @@ export default function RequirementForm() {
     const rowErrs = validateProductRow(row);
     if (rowErrs.length > 0) {
       setShowValidation(true);
-      setError(`Row ${row.row_number} has missing required fields: ${rowErrs.join('; ')}`);
+      setCostingAttemptedRows((prev) => ({ ...prev, [row.id]: true }));
       return;
     }
+    setCostingAttemptedRows((prev) => ({ ...prev, [row.id]: false }));
     setAddingRowToCostingIndex(idx);
     setError("");
     try {
@@ -719,6 +722,7 @@ export default function RequirementForm() {
             onAddRowToCosting={handleAddRowToCosting}
             addingRowToCostingIndex={addingRowToCostingIndex}
             costedAndUnchangedRows={products.map((p) => costedRowSnapshots[p.id] === JSON.stringify(p))}
+            costingAttemptedRows={costingAttemptedRows}
             onAddNote={requirement ? () => setShowNotesModal(true) : undefined}
             onAddImage={requirement ? () => setShowFilesModal(true) : undefined}
           />

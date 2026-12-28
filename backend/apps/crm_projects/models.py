@@ -232,6 +232,7 @@ TASK_STATUS_CHOICES = [
     ('not_started', 'Not Started'),
     ('wip', 'WIP'),
     ('pending', 'Pending'),
+    ('marked_done', 'Marked Done'),
     ('closed', 'Closed'),
 ]
 

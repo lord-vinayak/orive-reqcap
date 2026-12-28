@@ -294,9 +294,10 @@ class ClientViewSet(viewsets.ModelViewSet):
         if lead_status:
             qs = qs.filter(lead_status=lead_status)
 
-        lead_sub_status = params.get('lead_sub_status')
-        if lead_sub_status:
-            qs = qs.filter(lead_sub_status=lead_sub_status)
+        # One value, or several separated by commas (multi-select filter).
+        lead_sub_statuses = [v for v in (params.get('lead_sub_status') or '').split(',') if v]
+        if lead_sub_statuses:
+            qs = qs.filter(lead_sub_status__in=lead_sub_statuses)
 
         lead_bucket = params.get('lead_bucket')
         if lead_bucket:

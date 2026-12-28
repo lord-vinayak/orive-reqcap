@@ -282,6 +282,13 @@ function ImportSection({ onImported }: { onImported: () => void }) {
   )
 }
 
+// ── Filters ───────────────────────────────────────────────────────────────────
+
+interface Filters { formulation_poc: string; sample_approved: string; sample_status: string; date_from: string; date_to: string }
+const NO_FILTERS: Filters = { formulation_poc: '', sample_approved: '', sample_status: '', date_from: '', date_to: '' }
+const activeFilters = (f: Filters): Record<string, string> =>
+  Object.fromEntries(Object.entries(f).filter(([, v]) => v))
+
 // ── Main page ─────────────────────────────────────────────────────────────────
 
 export default function SampleTracker() {
@@ -294,6 +301,7 @@ export default function SampleTracker() {
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
+  const [filters, setFilters] = useState<Filters>(NO_FILTERS)
   const [error, setError] = useState('')
 
   const [adding, setAdding] = useState(false)
@@ -338,9 +346,9 @@ export default function SampleTracker() {
       .catch(() => setError('Failed to load the manufacturer list.'))
   }, [])
 
-  const fetchRows = (q = search, p = page, quiet = false) => {
+  const fetchRows = (q = search, p = page, quiet = false, f: Filters = filters) => {
     if (!quiet) setLoading(true)
-    sampleTrackerService.list({ ...(q ? { q } : {}), page: p, page_size: PAGE_SIZE })
+    sampleTrackerService.list({ ...(q ? { q } : {}), ...activeFilters(f), page: p, page_size: PAGE_SIZE })
       .then((data) => {
         if (Array.isArray(data)) {
           setRows(data); setCount(data.length)
@@ -364,7 +372,7 @@ export default function SampleTracker() {
     setError('')
     setExporting(true)
     try {
-      await sampleTrackerService.exportExcel(search.trim())
+      await sampleTrackerService.exportExcel(search.trim(), activeFilters(filters))
     } catch {
       setError('Failed to export the sample tracker.')
     } finally {
@@ -507,6 +515,43 @@ export default function SampleTracker() {
             )}
           </div>
         </form>
+
+        {/* Filters — every change applies straight away */}
+        <div role="group" aria-label="Filter sample tracker" className="flex gap-2 flex-wrap items-end">
+          {([
+            ['formulation_poc', 'Agent (Formulation POC)', formulationPocs.map((n) => [n, n])],
+            ['sample_approved', 'Sample approved', [['Yes', 'Yes'], ['No', 'No']]],
+            ['sample_status', 'Sample status', Object.entries(STATUS_LABEL)],
+          ] as [keyof Filters, string, string[][]][]).map(([key, label, options]) => (
+            <div key={key}>
+              <label className="block text-xs text-black/60 dark:text-slate-400 mb-1">{label}</label>
+              <select
+                value={filters[key]}
+                onChange={(e) => { const next = { ...filters, [key]: e.target.value }; setFilters(next); setPage(1); fetchRows(search, 1, false, next) }}
+                className="border border-black/20 dark:border-white/20 rounded px-3 py-2 text-sm bg-white dark:bg-slate-800 text-black dark:text-white focus:outline-none focus:ring-2 focus:ring-mustard"
+              >
+                <option value="">All</option>
+                {options.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
+              </select>
+            </div>
+          ))}
+          {([['date_from', 'Date from'], ['date_to', 'Date to']] as [keyof Filters, string][]).map(([key, label]) => (
+            <div key={key}>
+              <label className="block text-xs text-black/60 dark:text-slate-400 mb-1">{label}</label>
+              <input
+                type="date"
+                value={filters[key]}
+                onChange={(e) => { const next = { ...filters, [key]: e.target.value }; setFilters(next); setPage(1); fetchRows(search, 1, false, next) }}
+                className="border border-black/20 dark:border-white/20 rounded px-3 py-2 text-sm bg-white dark:bg-slate-800 text-black dark:text-white focus:outline-none focus:ring-2 focus:ring-mustard"
+              />
+            </div>
+          ))}
+          {Object.values(filters).some(Boolean) && (
+            <button type="button" className="btn-secondary text-sm px-3 py-2" onClick={() => { setFilters(NO_FILTERS); setPage(1); fetchRows(search, 1, false, NO_FILTERS) }}>
+              Reset filters
+            </button>
+          )}
+        </div>
 
         {error && <div role="alert" className="text-sm text-red-600 dark:text-red-400">{error}</div>}
 

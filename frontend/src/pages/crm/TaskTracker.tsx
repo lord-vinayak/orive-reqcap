@@ -18,6 +18,7 @@ const STATUS_OPTIONS: { value: TaskStatus; label: string }[] = [
   { value: 'not_started', label: 'Not Started' },
   { value: 'wip', label: 'WIP' },
   { value: 'pending', label: 'Pending' },
+  { value: 'marked_done', label: 'Marked Done' },
   { value: 'closed', label: 'Closed' },
 ]
 
@@ -25,6 +26,7 @@ const STATUS_COLORS: Record<TaskStatus, string> = {
   not_started: 'bg-black/5 dark:bg-white/5 text-black/60 dark:text-slate-300',
   wip: 'bg-blue-50 dark:bg-blue-900/20 text-blue-700 dark:text-blue-300',
   pending: 'bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-300',
+  marked_done: 'bg-teal-50 dark:bg-teal-900/20 text-teal-700 dark:text-teal-300',
   closed: 'bg-green-50 dark:bg-green-900/20 text-green-700 dark:text-green-300',
 }
 
@@ -192,7 +194,7 @@ export default function TaskTracker() {
   }
 
   const isDelayed = (task: TaskItem) => {
-    if (task.task_status === 'closed') return false
+    if (task.task_status === 'closed' || task.task_status === 'marked_done') return false
     if (!task.planned_closure_date) return false
     return task.planned_closure_date < new Date().toISOString().slice(0, 10)
   }

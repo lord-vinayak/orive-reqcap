@@ -9,7 +9,7 @@ interface Props {
   activeStageKey: string | null
   setActiveStageKey: (key: string) => void
   onCompleteStage: (key: string, complete: boolean) => Promise<void>
-  onApproveSample: (approved: boolean | 'other', reason?: string, sampleIds?: string[]) => Promise<void>
+  onApproveSample: (approved: boolean | 'other', reason?: string, sampleIds?: string[], sampleFeedback?: Record<string, string>) => Promise<void>
   loadResampleSamples: () => Promise<ResampleSample[]>
   onSetOrderGate: (data: { order_booking_steps: Record<string, boolean>; order_booked: boolean }) => Promise<void>
   saving: boolean
@@ -193,7 +193,7 @@ function ApprovalGate({
   cycle: number
   maxCycles: number
   sampleRejected?: boolean
-  onApprove: (approved: boolean | 'other', reason?: string, sampleIds?: string[]) => Promise<void>
+  onApprove: (approved: boolean | 'other', reason?: string, sampleIds?: string[], sampleFeedback?: Record<string, string>) => Promise<void>
   loadResampleSamples: () => Promise<ResampleSample[]>
   saving: boolean
 }) {
@@ -310,8 +310,8 @@ function ApprovalGate({
         <ResampleModal
           cycleFrom={cycle}
           loadSamples={loadResampleSamples}
-          onConfirm={async (reason, sampleIds) => {
-            await onApprove(false, reason, sampleIds)
+          onConfirm={async (reason, sampleIds, sampleFeedback) => {
+            await onApprove(false, reason, sampleIds, sampleFeedback)
             setShowResampleModal(false)
           }}
           onClose={() => setShowResampleModal(false)}

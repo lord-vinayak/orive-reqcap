@@ -207,11 +207,11 @@ export default function CRMProjectDetail() {
     }
   }
 
-  const handleApproveSample = async (approved: boolean | 'other', reason?: string, sampleIds?: string[]) => {
+  const handleApproveSample = async (approved: boolean | 'other', reason?: string, sampleIds?: string[], sampleFeedback?: Record<string, string>) => {
     if (!id) return
     setActionSaving(true)
     try {
-      const res = await crmApi.approveSample(id, approved, reason, sampleIds)
+      const res = await crmApi.approveSample(id, approved, reason, sampleIds, sampleFeedback)
       setStageStatus(res.data)
       await fetchProject()
     } finally {
