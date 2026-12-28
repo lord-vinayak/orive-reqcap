@@ -15,13 +15,14 @@ export interface StageCompletion {
 
 // ─── Stage status (returned by /stage-status/ endpoint) ──────────────────────
 
-export type TaskStatus = 'not_started' | 'wip' | 'pending' | 'closed'
+export type TaskStatus = 'not_started' | 'wip' | 'pending' | 'marked_done' | 'closed'
 export type TaskPriority = 'high' | 'medium' | 'low'
 
 export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
   not_started: 'Not Started',
   wip: 'WIP',
   pending: 'Pending',
+  marked_done: 'Marked Done',
   closed: 'Closed',
 }
 

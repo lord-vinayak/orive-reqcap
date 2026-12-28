@@ -23,7 +23,7 @@ export function useTaskReminders(onReminder: (tasks: TaskItem[]) => void) {
       ])
       if (cancelled) return
       const myOpenTasks = [...stage.data.results, ...standalone.data.results].filter(
-        (t) => t.assigned_to_user_id === user.id && t.task_status !== 'closed'
+        (t) => t.assigned_to_user_id === user.id && t.task_status !== 'closed' && t.task_status !== 'marked_done'
       )
       if (myOpenTasks.length) {
         onReminder(myOpenTasks)

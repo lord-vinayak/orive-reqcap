@@ -507,7 +507,7 @@ export interface SampleTrackerUploadResult {
 export const sampleTrackerService = {
   clientProducts: async (name: string) =>
     (await api.get<{ id: string; label: string; product_type: string; product_details: string }[]>('/sample-tracker/client-products/', { params: { name } })).data,
-  list: async (params: { q?: string; page?: number; page_size?: number } = {}) =>
+  list: async (params: { q?: string; page?: number; page_size?: number; formulation_poc?: string; sample_status?: string; sample_approved?: string; date_from?: string; date_to?: string } = {}) =>
     (await api.get<{ count: number; next: string | null; previous: string | null; results: SampleTrackerRecord[] } | SampleTrackerRecord[]>('/sample-tracker/', { params })).data,
   create: async (data: Partial<SampleTrackerRecord>) => (await api.post<SampleTrackerRecord>('/sample-tracker/', data)).data,
   update: async (id: string, data: Partial<SampleTrackerRecord>) =>
@@ -520,6 +520,16 @@ export const sampleTrackerService = {
     return (await api.post<SampleTrackerUploadResult>('/sample-tracker/bulk-upload/', form, {
       headers: { 'Content-Type': 'multipart/form-data' },
     })).data
+  },
+
+  exportExcel: async (q?: string, filters: Record<string, string> = {}) => {
+    const res = await api.get('/sample-tracker/export/', { params: { ...(q ? { q } : {}), ...filters }, responseType: 'blob' })
+    const url = URL.createObjectURL(res.data as Blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = 'sample_tracker.xlsx'
+    a.click()
+    URL.revokeObjectURL(url)
   },
 
   downloadTemplate: () =>

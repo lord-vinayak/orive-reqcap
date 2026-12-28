@@ -36,8 +36,13 @@ def resamplable_rows(project):
 
 
 @transaction.atomic
-def add_resample_rows(project, user, row_ids, reason):
-    """Add a row under each chosen sample. The reason becomes the old row's feedback if it has none."""
+def add_resample_rows(project, user, row_ids, reason, sample_feedback=None):
+    """Add a row under each chosen sample.
+
+    sample_feedback maps a sample's row id to the feedback typed for it; that is added to the old row's
+    feedback. A sample with none typed gets the overall reason instead, but only if it has no feedback yet.
+    """
+    sample_feedback = sample_feedback or {}
     rows = []
     for previous in resamplable_rows(project):
         if str(previous.id) not in row_ids:
@@ -46,7 +51,11 @@ def add_resample_rows(project, user, row_ids, reason):
         version = previous.sample_attempt_count or (
             1 + SampleTrackerRecord.objects.filter(resample_of_id=root_id).count()
         )
-        if not previous.feedback:
+        typed = str(sample_feedback.get(str(previous.id)) or '').strip()
+        if typed:
+            previous.feedback = f'{previous.feedback}\n{typed}' if previous.feedback else typed
+            previous.save(update_fields=['feedback', 'updated_at'])
+        elif not previous.feedback:
             previous.feedback = reason
             previous.save(update_fields=['feedback', 'updated_at'])
         rows.append(SampleTrackerRecord(

@@ -1,5 +1,5 @@
 import TopScrollTable from '@/components/TopScrollTable'
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import type { RequirementProduct } from '@/types'
 import {
   BODY_PARTS, CATEGORIES, CATEGORY_BODY_PART, SUB_CATEGORIES, SIZES, PACKAGING,
@@ -41,6 +41,8 @@ interface Props {
   onAddRowToCosting?: (index: number) => Promise<void> | void
   addingRowToCostingIndex?: number | null
   costedAndUnchangedRows?: boolean[]
+  /** Rows (by id) the user tried to add to costing — their missing fields are listed under the row. */
+  costingAttemptedRows?: Record<string, boolean>
   onAddNote?: () => void
   onAddImage?: () => void
 }
@@ -49,7 +51,7 @@ export default function ProductTable({
   products, onChange, onDelete, onAddRow, onInsertAfter,
   activeIndex, onActiveChange,
   showValidation = false,
-  onAddRowToCosting, addingRowToCostingIndex = null,
+  onAddRowToCosting, addingRowToCostingIndex = null, costingAttemptedRows = {},
   costedAndUnchangedRows = [],
   onAddNote, onAddImage,
 }: Props) {
@@ -131,9 +133,11 @@ export default function ProductTable({
               const inputCls = 'w-full px-2 py-1 text-sm border border-transparent rounded bg-transparent dark:text-slate-100 hover:bg-mustard-50/40 dark:hover:bg-slate-700/50 focus:bg-white dark:focus:bg-slate-700 focus:border-mustard'
               const errorCls = 'text-xs text-red-700 dark:text-red-400 mt-0.5 min-h-[1rem]'
 
+              const costingMissing = costingAttemptedRows[p.id] ? validateProductRow(p) : []
+
               return (
+                <Fragment key={p.id}>
                 <tr
-                  key={p.id}
                   onClick={() => onActiveChange?.(i)}
                   onFocus={() => onActiveChange?.(i)}
                   className={isActive ? 'bg-mustard-50/40 dark:bg-slate-700/40' : ''}
@@ -485,10 +489,10 @@ export default function ProductTable({
                         <button
                           type="button"
                           onClick={(e) => { e.stopPropagation(); onAddRowToCosting(i) }}
-                          disabled={addingRowToCostingIndex === i || rowErrors.length > 0 || costedAndUnchangedRows[i]}
+                          disabled={addingRowToCostingIndex === i || costedAndUnchangedRows[i]}
                           className="px-2 h-6 flex items-center justify-center rounded border border-mustard-400 text-mustard-700 hover:bg-mustard-50 text-xs font-medium leading-none disabled:opacity-50 disabled:cursor-not-allowed"
                           aria-label={`Add row ${p.row_number} to Client Costing`}
-                          title={rowErrors.length > 0 ? 'Fill required fields first' : costedAndUnchangedRows[i] ? 'Already added to Costing' : 'Add this row to Client Costing'}
+                          title={costedAndUnchangedRows[i] ? 'Already added to Costing' : 'Add this row to Client Costing'}
                         >
                           {addingRowToCostingIndex === i ? '…' : '+ Costing'}
                         </button>
@@ -496,6 +500,16 @@ export default function ProductTable({
                     </div>
                   </td>
                 </tr>
+                {costingMissing.length > 0 && (
+                  <tr>
+                    <td colSpan={99} className="px-3 py-2 bg-red-50 dark:bg-red-900/20 border-b border-red-300 dark:border-red-700">
+                      <p role="alert" className="text-sm font-medium text-red-700 dark:text-red-300">
+                        Row {p.row_number} was not added to Client Costing. Still to fill: {costingMissing.map((m) => m.replace(/ is required$/, '')).join(', ')}.
+                      </p>
+                    </td>
+                  </tr>
+                )}
+                </Fragment>
               )
             })}
 

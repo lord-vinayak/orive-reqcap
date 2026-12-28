@@ -14,6 +14,8 @@ from openpyxl.drawing.image import Image as XlsxImage
 from openpyxl.styles import Font, Alignment, PatternFill, Border, Side
 from openpyxl.utils import get_column_letter
 
+from .product_fill import product_fill
+
 
 MUSTARD = 'D6AE4D'
 LIGHT_GREY = 'FFFCF3'
@@ -60,6 +62,10 @@ def _merged(item):
             out[f] = getattr(c, f, None)
     for k, v in (item.snapshot or {}).items():
         if v is not None and v != '':
+            out[k] = v
+    # Fill blanks from the matching requirement product row.
+    for k, v in product_fill(item, out).items():
+        if out.get(k) in (None, ''):
             out[k] = v
     return out
 
@@ -160,11 +166,16 @@ def build_proposal_xlsx(proposal):
         ('Product Type',                     'product_type'),
         ('Sub Product Type',                 'sub_product_type'),
         ('Key Benefits',                     '__kb__'),
-        ('Specific Ingredients',             'specific_ingredients'),
-        ('Color',                            'color'),
-        ('Fragrance',                        'fragrance'),
         ('Size',                             'size'),
         ('Packaging',                        'packaging_type'),
+        ('Packaging Notes',                  'packaging_notes'),
+        ('Planned MRP',                      'planned_mrp'),
+        ('Specific Ingredients',             'specific_ingredients'),
+        ('Benchmark',                        'benchmark_product'),
+        ('Color',                            'color'),
+        ('Color Details',                    'color_details'),
+        ('Fragrance',                        'fragrance'),
+        ('Fragrance Details',                'fragrance_details'),
         ('Raw Material Cost (per kg)',       'per_kg_rate'),
         ('Raw Material Cost (per unit)',     '__raw_per_unit__'),
         ('Manufacturing Cost',               'manufacturing_cost'),
@@ -213,11 +224,16 @@ def build_proposal_xlsx(proposal):
             m.get('product_type') or '',
             m.get('sub_product_type') or '',
             kb,
-            m.get('specific_ingredients') or '',
-            m.get('color') or '',
-            m.get('fragrance') or '',
             m.get('size') or '',
             m.get('packaging_type') or '',
+            m.get('packaging_notes') or '',
+            _dec(m.get('planned_mrp')),
+            m.get('specific_ingredients') or '',
+            m.get('benchmark_product') or '',
+            m.get('color') or '',
+            m.get('color_details') or '',
+            m.get('fragrance') or '',
+            m.get('fragrance_details') or '',
             _dec(m.get('per_kg_rate')),
             raw_per_unit if raw_per_unit is not None else '',
             _dec(m.get('manufacturing_cost')),
@@ -252,7 +268,7 @@ def build_proposal_xlsx(proposal):
         fn_cell.font = Font(name='Aptos', italic=True, color='806600')
         fn_cell.alignment = Alignment(horizontal='left', vertical='center', wrap_text=True)
 
-    widths = [14, 16, 18, 26, 32, 12, 12, 10, 14, 22, 22, 18, 20, 22, 14, 22, 14, 10, 14]
+    widths = [14, 16, 18, 26, 10, 14, 24, 14, 32, 22, 12, 22, 12, 22, 22, 22, 18, 20, 22, 14, 22, 14, 10, 14]
     for i, w in enumerate(widths, start=1):
         ws.column_dimensions[get_column_letter(i)].width = w
 

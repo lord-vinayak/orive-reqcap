@@ -516,11 +516,16 @@ const TABLE_COLUMNS: ColSpec[] = [
   { kind: 'edit', key: 'kb_tag1',                   label: 'KB 1' },
   { kind: 'edit', key: 'kb_tag2',                   label: 'KB 2' },
   { kind: 'edit', key: 'kb_tag3',                   label: 'KB 3' },
-  { kind: 'edit', key: 'specific_ingredients',      label: 'Specific Ingredients' },
-  { kind: 'edit', key: 'color',                     label: 'Color' },
-  { kind: 'edit', key: 'fragrance',                 label: 'Fragrance' },
   { kind: 'edit', key: 'size',                      label: 'Size' },
   { kind: 'edit', key: 'packaging_type',            label: 'Packaging' },
+  { kind: 'edit', key: 'packaging_notes',           label: 'Packaging Notes' },
+  { kind: 'edit', key: 'planned_mrp',               label: 'Planned MRP',     numeric: true },
+  { kind: 'edit', key: 'specific_ingredients',      label: 'Specific Ingredients' },
+  { kind: 'edit', key: 'benchmark_product',         label: 'Benchmark' },
+  { kind: 'edit', key: 'color',                     label: 'Color' },
+  { kind: 'edit', key: 'color_details',             label: 'Color Details' },
+  { kind: 'edit', key: 'fragrance',                 label: 'Fragrance' },
+  { kind: 'edit', key: 'fragrance_details',         label: 'Fragrance Details' },
   // Cost columns — editable inputs first, then auto-computed cells interleaved
   { kind: 'edit', key: 'per_kg_rate',               label: 'RM Cost/kg',      numeric: true },
   { kind: 'calc', key: 'raw_per_unit',              label: 'RM Cost/unit' },
@@ -710,7 +715,7 @@ function EditableItemsTable({
 function ProposalPreview({ proposal, requirement }: { proposal: Proposal; requirement: Requirement }) {
   const today = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
   const client = requirement.client_data
-  const TOTAL_COLS = 19
+  const TOTAL_COLS = 24
   const EXTRA_COSTS = [
     { label: 'Batch Testing', rate: '₹4,500 / Product', tag: 'Mandatory' },
     { label: 'Logo Creation', rate: '₹5,000 / Brand', tag: 'Optional' },
@@ -750,11 +755,16 @@ function ProposalPreview({ proposal, requirement }: { proposal: Proposal; requir
                 <th scope="col" className="text-left px-3 py-2 whitespace-nowrap">Product Type</th>
                 <th scope="col" className="text-left px-3 py-2 whitespace-nowrap">Sub Product Type</th>
                 <th scope="col" className="text-left px-3 py-2 whitespace-nowrap">Key Benefits</th>
-                <th scope="col" className="text-left px-3 py-2 whitespace-nowrap">Specific Ingredients</th>
-                <th scope="col" className="text-left px-3 py-2 whitespace-nowrap">Color</th>
-                <th scope="col" className="text-left px-3 py-2 whitespace-nowrap">Fragrance</th>
                 <th scope="col" className="text-left px-3 py-2 whitespace-nowrap">Size</th>
                 <th scope="col" className="text-left px-3 py-2 whitespace-nowrap">Packaging</th>
+                <th scope="col" className="text-left px-3 py-2 whitespace-nowrap">Packaging Notes</th>
+                <th scope="col" className="text-right px-3 py-2 whitespace-nowrap">Planned MRP</th>
+                <th scope="col" className="text-left px-3 py-2 whitespace-nowrap">Specific Ingredients</th>
+                <th scope="col" className="text-left px-3 py-2 whitespace-nowrap">Benchmark</th>
+                <th scope="col" className="text-left px-3 py-2 whitespace-nowrap">Color</th>
+                <th scope="col" className="text-left px-3 py-2 whitespace-nowrap">Color Details</th>
+                <th scope="col" className="text-left px-3 py-2 whitespace-nowrap">Fragrance</th>
+                <th scope="col" className="text-left px-3 py-2 whitespace-nowrap">Fragrance Details</th>
                 <th scope="col" className="text-right px-3 py-2 whitespace-nowrap">RM Cost (per kg)</th>
                 <th scope="col" className="text-right px-3 py-2 whitespace-nowrap">RM Cost (per unit)</th>
                 <th scope="col" className="text-right px-3 py-2 whitespace-nowrap">Manufacturing Cost</th>
@@ -778,11 +788,16 @@ function ProposalPreview({ proposal, requirement }: { proposal: Proposal; requir
                     <td className="px-3 py-2 border-t border-black/5 text-xs">{c.product_type}</td>
                     <td className="px-3 py-2 border-t border-black/5 text-xs">{c.sub_product_type}</td>
                     <td className="px-3 py-2 border-t border-black/5 text-xs">{kb}</td>
-                    <td className="px-3 py-2 border-t border-black/5 text-xs">{c.specific_ingredients}</td>
-                    <td className="px-3 py-2 border-t border-black/5 text-xs">{c.color || '—'}</td>
-                    <td className="px-3 py-2 border-t border-black/5 text-xs">{c.fragrance || '—'}</td>
                     <td className="px-3 py-2 border-t border-black/5 text-xs">{c.size}</td>
                     <td className="px-3 py-2 border-t border-black/5 text-xs">{c.packaging_type}</td>
+                    <td className="px-3 py-2 border-t border-black/5 text-xs">{c.packaging_notes || '—'}</td>
+                    <td className="px-3 py-2 border-t border-black/5 text-xs text-right">{c.planned_mrp ? fmt(c.planned_mrp) : '—'}</td>
+                    <td className="px-3 py-2 border-t border-black/5 text-xs">{c.specific_ingredients}</td>
+                    <td className="px-3 py-2 border-t border-black/5 text-xs">{c.benchmark_product || '—'}</td>
+                    <td className="px-3 py-2 border-t border-black/5 text-xs">{c.color || '—'}</td>
+                    <td className="px-3 py-2 border-t border-black/5 text-xs">{c.color_details || '—'}</td>
+                    <td className="px-3 py-2 border-t border-black/5 text-xs">{c.fragrance || '—'}</td>
+                    <td className="px-3 py-2 border-t border-black/5 text-xs">{c.fragrance_details || '—'}</td>
                     <td className="px-3 py-2 border-t border-black/5 text-xs text-right">{fmt(c.per_kg_rate)}</td>
                     <td className="px-3 py-2 border-t border-black/5 text-xs text-right bg-amber-50/40 font-medium">{fmtCalc(cv.rawPerUnit)}</td>
                     <td className="px-3 py-2 border-t border-black/5 text-xs text-right">{fmt(c.manufacturing_cost)}</td>

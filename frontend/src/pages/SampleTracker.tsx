@@ -184,15 +184,15 @@ function RowEditor({
       </td>
       <td className="px-2 py-2"><textarea aria-label="User feedback" rows={2} className={inputCls} value={draft.feedback ?? ''} onChange={set('feedback')} /></td>
       <td className="px-2 py-2 align-top">
-        <AttachPicker label="Document" existing={fileCount} file={pending.file} disabled={saving}
+        <AttachPicker label="Formula sheet (doc)" existing={fileCount} file={pending.file} disabled={saving}
           onPick={(f) => setPending((p) => ({ ...p, file: f }))} />
       </td>
       <td className="px-2 py-2 align-top">
-        <AttachPicker label="Image" accept="image/*" existing={imageCount} file={pending.image} disabled={saving}
+        <AttachPicker label="Sample texture (image)" accept="image/*" existing={imageCount} file={pending.image} disabled={saving}
           onPick={(f) => setPending((p) => ({ ...p, image: f }))} />
       </td>
       <td className="px-2 py-2 whitespace-nowrap align-top">
-        <button type="button" onClick={onSave} disabled={saving || !canSave} title={canSave ? undefined : 'Attach a document and an image first'} className="text-xs font-semibold text-mustard-700 hover:underline disabled:opacity-50 mr-2">
+        <button type="button" onClick={onSave} disabled={saving || !canSave} title={canSave ? undefined : 'Attach a formula sheet and a sample texture first'} className="text-xs font-semibold text-mustard-700 hover:underline disabled:opacity-50 mr-2">
           {saving ? 'Saving…' : 'Save'}
         </button>
         <button type="button" onClick={onCancel} disabled={saving} className="text-xs text-black/50 dark:text-slate-400 hover:underline">
@@ -282,6 +282,13 @@ function ImportSection({ onImported }: { onImported: () => void }) {
   )
 }
 
+// ── Filters ───────────────────────────────────────────────────────────────────
+
+interface Filters { formulation_poc: string; sample_approved: string; sample_status: string; date_from: string; date_to: string }
+const NO_FILTERS: Filters = { formulation_poc: '', sample_approved: '', sample_status: '', date_from: '', date_to: '' }
+const activeFilters = (f: Filters): Record<string, string> =>
+  Object.fromEntries(Object.entries(f).filter(([, v]) => v))
+
 // ── Main page ─────────────────────────────────────────────────────────────────
 
 export default function SampleTracker() {
@@ -294,6 +301,7 @@ export default function SampleTracker() {
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
+  const [filters, setFilters] = useState<Filters>(NO_FILTERS)
   const [error, setError] = useState('')
 
   const [adding, setAdding] = useState(false)
@@ -303,6 +311,7 @@ export default function SampleTracker() {
   const [addPending, setAddPending] = useState<Pending>(NO_PENDING)
   const [editPending, setEditPending] = useState<Pending>(NO_PENDING)
   const [saving, setSaving] = useState(false)
+  const [exporting, setExporting] = useState(false)
   const [manufacturers, setManufacturers] = useState<string[]>([])
 
   const [formulationPocs, setFormulationPocs] = useState<string[]>([])
@@ -337,9 +346,9 @@ export default function SampleTracker() {
       .catch(() => setError('Failed to load the manufacturer list.'))
   }, [])
 
-  const fetchRows = (q = search, p = page, quiet = false) => {
+  const fetchRows = (q = search, p = page, quiet = false, f: Filters = filters) => {
     if (!quiet) setLoading(true)
-    sampleTrackerService.list({ ...(q ? { q } : {}), page: p, page_size: PAGE_SIZE })
+    sampleTrackerService.list({ ...(q ? { q } : {}), ...activeFilters(f), page: p, page_size: PAGE_SIZE })
       .then((data) => {
         if (Array.isArray(data)) {
           setRows(data); setCount(data.length)
@@ -359,10 +368,22 @@ export default function SampleTracker() {
     fetchRows(search.trim(), 1)
   }
 
+  const handleExport = async () => {
+    setError('')
+    setExporting(true)
+    try {
+      await sampleTrackerService.exportExcel(search.trim(), activeFilters(filters))
+    } catch {
+      setError('Failed to export the sample tracker.')
+    } finally {
+      setExporting(false)
+    }
+  }
+
   const handleAddSave = async () => {
     setError('')
     if (!addPending.file || !addPending.image) {
-      setError('Attach a document and an image to save this row.')
+      setError('Attach a formula sheet and a sample texture to save this row.')
       return
     }
     setSaving(true)
@@ -410,7 +431,7 @@ export default function SampleTracker() {
     if (!current) return
     setError('')
     if ((current.file_count === 0 && !editPending.file) || (current.image_count === 0 && !editPending.image)) {
-      setError('Attach a document and an image to save this row.')
+      setError('Attach a formula sheet and a sample texture to save this row.')
       return
     }
     setSaving(true)
@@ -450,7 +471,7 @@ export default function SampleTracker() {
   const totalPages = Math.max(1, Math.ceil(count / PAGE_SIZE))
   const headers = [
     'Sr No.', 'Date', 'Client Name', 'Product Type', 'Product Details',
-    'Sample Version No.', 'No of Samples', 'Sample Batch Code', 'Sample Approved', 'Sample Status', 'Manufacturer', 'Formulation POC', 'User Feedback', 'Files', 'Image', 'Actions',
+    'Sample Version No.', 'No of Samples', 'Sample Batch Code', 'Sample Approved', 'Sample Status', 'Manufacturer', 'Formulation POC', 'User Feedback', 'Formula Sheet (doc)', 'Sample Texture (image)', 'Actions',
   ]
 
   return (
@@ -458,14 +479,19 @@ export default function SampleTracker() {
       <div className="space-y-6">
         <div className="flex items-center justify-between gap-4 flex-wrap">
           <h1 className="text-2xl font-bold text-black dark:text-white">Sample Tracker</h1>
-          <button
-            type="button"
-            onClick={() => { setAdding(true); setAddDraft(BLANK_DRAFT); setAddPending(NO_PENDING) }}
-            className="btn-primary text-sm"
-            disabled={adding}
-          >
-            + Add Sample
-          </button>
+          <div className="flex gap-2">
+            <button type="button" onClick={handleExport} disabled={exporting} className="btn-primary text-sm disabled:opacity-50">
+              {exporting ? 'Exporting…' : 'Export to Excel'}
+            </button>
+            <button
+              type="button"
+              onClick={() => { setAdding(true); setAddDraft(BLANK_DRAFT); setAddPending(NO_PENDING) }}
+              className="btn-primary text-sm"
+              disabled={adding}
+            >
+              + Add Sample
+            </button>
+          </div>
         </div>
 
         <ImportSection onImported={() => fetchRows()} />
@@ -490,19 +516,56 @@ export default function SampleTracker() {
           </div>
         </form>
 
+        {/* Filters — every change applies straight away */}
+        <div role="group" aria-label="Filter sample tracker" className="flex gap-2 flex-wrap items-end">
+          {([
+            ['formulation_poc', 'Agent (Formulation POC)', formulationPocs.map((n) => [n, n])],
+            ['sample_approved', 'Sample approved', [['Yes', 'Yes'], ['No', 'No']]],
+            ['sample_status', 'Sample status', Object.entries(STATUS_LABEL)],
+          ] as [keyof Filters, string, string[][]][]).map(([key, label, options]) => (
+            <div key={key}>
+              <label className="block text-xs text-black/60 dark:text-slate-400 mb-1">{label}</label>
+              <select
+                value={filters[key]}
+                onChange={(e) => { const next = { ...filters, [key]: e.target.value }; setFilters(next); setPage(1); fetchRows(search, 1, false, next) }}
+                className="border border-black/20 dark:border-white/20 rounded px-3 py-2 text-sm bg-white dark:bg-slate-800 text-black dark:text-white focus:outline-none focus:ring-2 focus:ring-mustard"
+              >
+                <option value="">All</option>
+                {options.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
+              </select>
+            </div>
+          ))}
+          {([['date_from', 'Date from'], ['date_to', 'Date to']] as [keyof Filters, string][]).map(([key, label]) => (
+            <div key={key}>
+              <label className="block text-xs text-black/60 dark:text-slate-400 mb-1">{label}</label>
+              <input
+                type="date"
+                value={filters[key]}
+                onChange={(e) => { const next = { ...filters, [key]: e.target.value }; setFilters(next); setPage(1); fetchRows(search, 1, false, next) }}
+                className="border border-black/20 dark:border-white/20 rounded px-3 py-2 text-sm bg-white dark:bg-slate-800 text-black dark:text-white focus:outline-none focus:ring-2 focus:ring-mustard"
+              />
+            </div>
+          ))}
+          {Object.values(filters).some(Boolean) && (
+            <button type="button" className="btn-secondary text-sm px-3 py-2" onClick={() => { setFilters(NO_FILTERS); setPage(1); fetchRows(search, 1, false, NO_FILTERS) }}>
+              Reset filters
+            </button>
+          )}
+        </div>
+
         {error && <div role="alert" className="text-sm text-red-600 dark:text-red-400">{error}</div>}
 
         {loading ? (
           <div role="status" aria-live="polite" className="text-sm text-black/60 dark:text-slate-400">Loading…</div>
         ) : (
-          <TopScrollTable>
+          <TopScrollTable bodyClassName="max-h-[75vh]">
             <table className="w-full text-sm" aria-label="Sample tracker">
               <thead>
                 <tr className="bg-black/5 dark:bg-white/5 text-left">
                   {headers.map((h) => (
-                    <th key={h} scope="col" className="px-3 py-2 font-semibold text-black dark:text-white whitespace-nowrap">
+                    <th key={h} scope="col" className="sticky top-0 z-[1] bg-[#f2f2f2] dark:bg-slate-800 px-3 py-2 font-semibold text-black dark:text-white whitespace-nowrap">
                       {h}
-                      {(h === 'Files' || h === 'Image') && (
+                      {(h === 'Formula Sheet (doc)' || h === 'Sample Texture (image)') && (
                         <>
                           <span aria-hidden="true"> *</span>
                           <span className="sr-only"> (required)</span>
@@ -541,6 +604,7 @@ export default function SampleTracker() {
                         <td className="px-3 py-2 text-black/70 dark:text-slate-300 align-top whitespace-pre-wrap">{r.feedback || '—'}</td>
                         <td className="px-3 py-2 align-top">
                           <DocumentsCell
+                            label="Formula sheet"
                             entityId={r.id}
                             isAdmin={isAdmin}
                             listFiles={(id) => sampleTrackerService.listFiles(id, 'file')}
@@ -552,7 +616,7 @@ export default function SampleTracker() {
                         </td>
                         <td className="px-3 py-2 align-top">
                           <DocumentsCell
-                            label="Images"
+                            label="Sample texture"
                             accept="image/*"
                             entityId={r.id}
                             isAdmin={isAdmin}

@@ -4,7 +4,7 @@ import type { ResampleSample } from '@/types/crm'
 interface Props {
   cycleFrom: number
   mode?: 'resample' | 'reject'
-  onConfirm: (reason: string, sampleIds?: string[]) => Promise<void>
+  onConfirm: (reason: string, sampleIds?: string[], sampleFeedback?: Record<string, string>) => Promise<void>
   /** Resample only: the booked samples to tick. */
   loadSamples?: () => Promise<ResampleSample[]>
   onClose: () => void
@@ -15,6 +15,8 @@ export default function ResampleModal({ cycleFrom, mode = 'resample', onConfirm,
   const [samples, setSamples] = useState<ResampleSample[] | null>(loadSamples ? null : [])
   const [chosen, setChosen] = useState<string[]>([])
   const [reason, setReason] = useState('')
+  // Feedback typed for each ticked sample, keyed by sample id.
+  const [feedback, setFeedback] = useState<Record<string, string>>({})
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const textareaRef = useRef<HTMLTextAreaElement>(null)
@@ -38,7 +40,10 @@ export default function ResampleModal({ cycleFrom, mode = 'resample', onConfirm,
     setError('')
     setSaving(true)
     try {
-      await onConfirm(reason.trim(), chosen.length ? chosen : undefined)
+      const sampleFeedback = Object.fromEntries(
+        chosen.map((id) => [id, (feedback[id] ?? '').trim()]).filter(([, text]) => text),
+      )
+      await onConfirm(reason.trim(), chosen.length ? chosen : undefined, chosen.length ? sampleFeedback : undefined)
     } catch {
       setError('Failed to submit. Please try again.')
     } finally {
@@ -49,7 +54,7 @@ export default function ResampleModal({ cycleFrom, mode = 'resample', onConfirm,
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="resample-title">
       <div className="absolute inset-0 bg-black/50" onClick={onClose} />
-      <div className="relative z-10 w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl shadow-2xl p-6 space-y-4">
+      <div className="relative z-10 w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-white dark:bg-slate-900 rounded-2xl shadow-2xl p-6 space-y-4">
 
         <div className="flex items-start gap-3">
           <div className="w-9 h-9 rounded-full bg-amber-100 dark:bg-amber-900/30 flex items-center justify-center shrink-0" aria-hidden="true">
@@ -70,23 +75,43 @@ export default function ResampleModal({ cycleFrom, mode = 'resample', onConfirm,
         </div>
 
         {samples && samples.length > 0 && (
-          <fieldset className="space-y-2 max-h-48 overflow-y-auto">
-            <legend className="text-xs font-semibold text-black/60 dark:text-slate-400 mb-1">
+          <fieldset className="space-y-3">
+            <legend className="text-sm font-semibold text-black/70 dark:text-slate-300 mb-2">
               Samples to resample <span aria-hidden="true" className="text-red-500">*</span>
             </legend>
             {samples.map((s) => (
-              <label key={s.id} className="flex gap-3 items-start rounded border border-black/10 dark:border-white/10 p-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  className="mt-1 accent-mustard"
-                  checked={chosen.includes(s.id)}
-                  onChange={() => toggle(s.id)}
-                />
-                <span className="text-sm">
-                  <span className="block font-medium text-black dark:text-white">{s.product_type || '—'} · {s.sample_batch_code}</span>
-                  <span className="block text-black/60 dark:text-slate-400">{s.product_details}</span>
-                </span>
-              </label>
+              <div
+                key={s.id}
+                className={`rounded-lg border p-4 ${chosen.includes(s.id) ? 'border-mustard bg-mustard/5' : 'border-black/10 dark:border-white/10'}`}
+              >
+                <label className="flex gap-3 items-start cursor-pointer">
+                  <input
+                    type="checkbox"
+                    className="mt-1 h-5 w-5 accent-mustard"
+                    checked={chosen.includes(s.id)}
+                    onChange={() => toggle(s.id)}
+                  />
+                  <span className="text-base">
+                    <span className="block font-semibold text-black dark:text-white">{s.product_type || '—'} · {s.sample_batch_code}</span>
+                    <span className="block text-sm text-black/60 dark:text-slate-400">{s.product_details}</span>
+                  </span>
+                </label>
+                {chosen.includes(s.id) && (
+                  <div className="mt-3 pl-8">
+                    <label htmlFor={`feedback-${s.id}`} className="block text-xs font-semibold text-black/60 dark:text-slate-400 mb-1">
+                      Feedback for this sample
+                    </label>
+                    <textarea
+                      id={`feedback-${s.id}`}
+                      value={feedback[s.id] ?? ''}
+                      onChange={(e) => setFeedback((prev) => ({ ...prev, [s.id]: e.target.value }))}
+                      rows={3}
+                      placeholder="What was wrong with this sample?"
+                      className="w-full text-sm border border-black/20 dark:border-white/20 rounded-lg px-3 py-2 bg-white dark:bg-slate-800 text-black dark:text-white placeholder-black/30 dark:placeholder-slate-600 focus:outline-none focus:ring-2 focus:ring-mustard resize-y"
+                    />
+                  </div>
+                )}
+              </div>
             ))}
           </fieldset>
         )}

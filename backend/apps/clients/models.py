@@ -153,12 +153,17 @@ class Client(models.Model):
 
     def save(self, *args, **kwargs):
         if self.pk:
-            old_sub_status = Client.objects.filter(pk=self.pk).values_list('lead_sub_status', flat=True).first()
-            if old_sub_status is not None and old_sub_status != self.lead_sub_status:
+            old = Client.objects.filter(pk=self.pk).values_list('lead_status', 'lead_sub_status').first()
+            if old is not None and old != (self.lead_status, self.lead_sub_status):
                 self.lead_sub_status_changed_at = timezone.now()
         elif self.lead_sub_status:
             self.lead_sub_status_changed_at = timezone.now()
         super().save(*args, **kwargs)
+
+    def get_days_in_status(self) -> int | None:
+        """Whole days on the current status; counts from creation if no change was ever recorded."""
+        since = self.lead_sub_status_changed_at or self.created_at
+        return (timezone.now() - since).days if since else None
 
     def get_rag_status(self) -> str | None:
         """Red/Amber/Green staleness of the current lead_sub_status, or None if no rule applies."""

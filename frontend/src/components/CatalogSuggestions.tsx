@@ -624,6 +624,14 @@ export default function   CatalogSuggestions({
                 <th scope="col" className={`${thCls} min-w-[160px]`}>Key Benefits</th>
                 <th scope="col" className={`${thCls} min-w-[60px]`}>Size</th>
                 <th scope="col" className={`${thCls} min-w-[90px]`}>Packaging</th>
+                <th scope="col" className={`${thCls} min-w-[140px]`}>Packaging Notes</th>
+                <th scope="col" className={`${thCls} min-w-[90px]`}>Planned MRP</th>
+                <th scope="col" className={`${thCls} min-w-[160px]`}>Specific Ingredients</th>
+                <th scope="col" className={`${thCls} min-w-[130px]`}>Benchmark</th>
+                <th scope="col" className={`${thCls} min-w-[80px]`}>Color</th>
+                <th scope="col" className={`${thCls} min-w-[140px]`}>Color Details</th>
+                <th scope="col" className={`${thCls} min-w-[90px]`}>Fragrance</th>
+                <th scope="col" className={`${thCls} min-w-[140px]`}>Fragrance Details</th>
                 <th scope="col" className={`${thCls} min-w-[100px]`}>Rate Category</th>
                 <th scope="col" className={`${thCls} w-20 text-center`}>
                   <span className="sr-only">Actions</span>
@@ -634,7 +642,7 @@ export default function   CatalogSuggestions({
               {proposalItems.length === 0 && !proposalLoading && (
                 <tr>
                   <td
-                    colSpan={9}
+                    colSpan={17}
                     className="text-center text-sm text-black/60 dark:text-slate-300 py-8"
                   >
                     {requirementId
@@ -645,6 +653,7 @@ export default function   CatalogSuggestions({
               )}
               {proposalItems.map((it, idx) => {
                 const c = it.catalog_data
+                const x = c as unknown as Record<string, string | number | null | undefined>
                 const kb = [c.kb_tag1, c.kb_tag2, c.kb_tag3].filter(Boolean).join(', ')
                 const isRemoving = removingId === it.id
                 return (
@@ -665,6 +674,14 @@ export default function   CatalogSuggestions({
                     <td className="px-3 py-2 text-xs dark:text-slate-300">{kb || '—'}</td>
                     <td className="px-3 py-2 dark:text-slate-200">{c.size || '—'}</td>
                     <td className="px-3 py-2 dark:text-slate-200">{c.packaging_type || '—'}</td>
+                    <td className="px-3 py-2 dark:text-slate-200">{x.packaging_notes || '—'}</td>
+                    <td className="px-3 py-2 dark:text-slate-200">{x.planned_mrp ? `₹${Number(x.planned_mrp).toLocaleString('en-IN')}` : '—'}</td>
+                    <td className="px-3 py-2 text-xs dark:text-slate-300">{c.specific_ingredients || '—'}</td>
+                    <td className="px-3 py-2 dark:text-slate-200">{x.benchmark_product || '—'}</td>
+                    <td className="px-3 py-2 dark:text-slate-200">{c.color || '—'}</td>
+                    <td className="px-3 py-2 dark:text-slate-200">{x.color_details || '—'}</td>
+                    <td className="px-3 py-2 dark:text-slate-200">{c.fragrance || '—'}</td>
+                    <td className="px-3 py-2 dark:text-slate-200">{x.fragrance_details || '—'}</td>
                     <td className="px-3 py-2 dark:text-slate-200">{c.rate_category || '—'}</td>
                     <td className="px-3 py-2 text-center">
                       <button
